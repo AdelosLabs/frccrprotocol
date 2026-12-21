@@ -94,6 +94,8 @@ fn create(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> Program
     // lamports alone do not count: anyone can send them to this address (create_pda takes it over)
     if !record.data_is_empty() || *record.owner != SYSTEM { return Err(Err::AlreadyExists.into()); }
     create_pda(payer, record, system, lamports, RECORD_LEN as u64, program_id, &[b"upgrader", program, owner, &[bump]])?;
+    // an account left with no lamports is wiped when the transaction ends: the call would succeed and save nothing
+    if record.lamports() == 0 { return Err(Err::BadData.into()); }
     let mut d = record.try_borrow_mut_data()?;
     d[..8].copy_from_slice(MAGIC);
     d[PROGRAM].copy_from_slice(program);

@@ -63,8 +63,8 @@ check((await tx([create(owner.address, R)])).ok, 'anyone can create a record (it
 const again = create(owner.address, R); new DataView(again.data.buffer).setBigUint64(65, BigInt(rent) + 1n, true);
 check(errCode(await tx([again])) === 12, 'a record cannot be created twice: AlreadyExists');
 // a stranger cannot block a record by sending lamports to its predictable address first
-{ const RS = await recordOf(stranger.address); const d = new Uint8Array(12); new DataView(d.buffer).setUint32(0, 2, true); new DataView(d.buffer).setBigUint64(4, 1n, true);
-  check((await tx([{ programAddress: SYSTEM, data: d, accounts: [acc(payer.address, AccountRole.WRITABLE_SIGNER, payer), acc(RS, AccountRole.WRITABLE)] }])).ok, 'a stranger sends one lamport to a record address');
+{ const RS = await recordOf(stranger.address); const d = new Uint8Array(12); new DataView(d.buffer).setUint32(0, 2, true); new DataView(d.buffer).setBigUint64(4, BigInt(await rpc.getMinimumBalanceForRentExemption(0n).send()), true);
+  check((await tx([{ programAddress: SYSTEM, data: d, accounts: [acc(payer.address, AccountRole.WRITABLE_SIGNER, payer), acc(RS, AccountRole.WRITABLE)] }])).ok, 'a stranger sends the rent of an empty account to a record address');
   check((await tx([create(stranger.address, RS)])).ok, 'the record is still created after that');
   const info = (await rpc.getAccountInfo(RS, { encoding: 'base64', commitment: 'confirmed' }).send()).value;
   check(info && info.owner === UPG && Buffer.from(info.data[0], 'base64').length === 170, 'it belongs to the upgrader, at full size'); }

@@ -33,6 +33,8 @@ const owner = await generateKeyPairSigner();
 const R = await recordOf(owner.address);
 check((await tx([create(owner.address, R)])).ok && isRecord(await info(R), owner.address), 'a record is created at an empty address');
 check(errCode(await tx([create(owner.address, R, rent + 1n)])) === 12, 'a record cannot be created twice: AlreadyExists');
+{ const o0 = (await generateKeyPairSigner()).address;
+  check(errCode(await tx([create(o0, await recordOf(o0), 0n)])) === 1, 'a record with zero rent is refused (BadData), not a silent no-op'); }
 
 // the least a stranger can send to a new address is the rent of an empty account (the runtime refuses less)
 const rent0 = await rpc.getMinimumBalanceForRentExemption(0n).send();

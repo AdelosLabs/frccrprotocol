@@ -28,7 +28,7 @@ import { sha256 } from '@noble/hashes/sha2';
 import * as F from './frccr.mjs';
 import { send } from './wallet.mjs';
 import { loadCore, WasmWallet } from './wasm-wallet.mjs';
-import { ixEnroll, entryAddress, decodeEntry } from './enroll.mjs';
+import { ixEnroll, entryAddress, decodeEntry, ENROLL } from './enroll.mjs';
 import { Wallet } from './wallet.mjs';
 
 const argv = process.argv.slice(2);
@@ -170,7 +170,11 @@ if (cmd === 'init') {
   const record = await recordOf(upg, programId, vault);
   if (!flag('yes')) die(`this moves the upgrade authority of ${prog} from FR-CCR account ${vault} to upgrader record ${record}. Afterwards an upgrade is an approval from this account (a reveal) and an execution anyone can send. Re-run with --yes.`);
   const { value } = await rpc.getAccountInfo(record, { encoding: 'base64', commitment: 'confirmed' }).send();
-  if (!value) {
+  // lamports alone at the record address are not a record: anyone can send them. Only an account the upgrader owns,
+  // at full size, is one; anything else is created (the upgrader takes a prefunded address over) or refused.
+  const isRecord = (v) => v && v.owner === upg && Buffer.from(v.data[0], 'base64').length === Number(RECORD_LEN);
+  if (value && !isRecord(value) && value.owner !== SYSTEM) die(`the record address ${record} belongs to ${value.owner}, not the upgrader: refusing`);
+  if (!isRecord(value)) {
     const lamports = await rpc.getMinimumBalanceForRentExemption(RECORD_LEN).send();
     const data = new Uint8Array(73); data.set(F.addrBytes(programId), 1); data.set(F.addrBytes(vault), 33);
     new DataView(data.buffer).setBigUint64(65, BigInt(lamports), true);
@@ -180,6 +184,8 @@ if (cmd === 'init') {
     if (!c.ok) die('record not created: ' + mask(c.err));
     console.error(`record ${record} created`);
   }
+  // never move the authority to an address that is not (yet) a record
+  if (!isRecord((await rpc.getAccountInfo(record, { encoding: 'base64', commitment: 'confirmed' }).send()).value)) die(`${record} is not an upgrader record: the authority stays where it is`);
   const kind = invoke(LOADER, [meta(await programDataOf(programId), false, true), meta(vault, true, false), meta(record, false, false)], Uint8Array.of(4, 0, 0, 0));
   const r = await w.run({ requestId: requestIdArg(), kind }, { pollMs: 400 });
   if (!r.done) die('take did not complete (rerun with the same --request-id): ' + mask([r.log.join('>'), w.lastCommitErr && 'commit: ' + w.lastCommitErr, w.lastRevealErr && 'reveal: ' + w.lastRevealErr, w.lastError].filter(Boolean).join(' / ')));
@@ -288,7 +294,11 @@ if (cmd === 'init') {
   const vault = await w.vault();
   const entry = await entryAddress(owner.address);
   const have = (await rpc.getAccountInfo(entry, { encoding: 'base64', commitment: 'confirmed' }).send()).value;
-  if (have) { const e = decodeEntry(Buffer.from(have.data[0], 'base64')); die(`${owner.address} is already enrolled to ${e?.vault} (slot ${e?.slot}); entries never change`); }
+  // lamports alone at the entry address are not an enrollment: anyone can send them, and the program takes such an
+  // address over. Only a decodable entry owned by the enrollment program is one.
+  const e = have && have.owner === ENROLL ? decodeEntry(Buffer.from(have.data[0], 'base64')) : null;
+  if (e) die(`${owner.address} is already enrolled to ${e.vault} (slot ${e.slot}); entries never change`);
+  if (have && have.owner !== SYSTEM) die(`the entry address ${entry} belongs to ${have.owner}, not the enrollment program: refusing`);
   if (!flag('yes')) die(`this permanently binds ${owner.address} to FR-CCR account ${vault}, whose keys come from this wallet's seed. Re-run with --yes.`);
   const ixs = [];
   if (!(await rpc.getAccountInfo(vault, { encoding: 'base64', commitment: 'confirmed' }).send()).value) ixs.push(F.ixRegister(vault, payer, w.lbl, params, w.root(0, 0), rec.root(0, 0)));

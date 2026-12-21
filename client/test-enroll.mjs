@@ -70,6 +70,12 @@ for (const [n, what] of [[rent0, 'the rent of an empty account'], [rent + 5n, 'm
   ok(ce && ce.owner === victim.address && ce.vault === C.vault, `the wallet still enrolls after a stranger sent ${what}` + (r.ok ? '' : ': ' + r.err));
 }
 
+// an enrollment that pays no rent is refused: the entry would be wiped at the end of the transaction, saving nothing
+{ const w0 = await generateKeyPairSigner(); const C0 = await account(new Uint8Array(randomBytes(64)), new Uint8Array(randomBytes(64)));
+  ok((await send(rpc, payer, [reg(C0)])).ok, 'an account for the zero-rent case');
+  r = await send(rpc, payer, [await ixEnroll(w0, payer, C0.vault, C0.w.lbl, 0n)]);
+  ok(!r.ok && errCode(r) === 1, 'an enrollment with zero rent is refused (BadData), not a silent no-op'); }
+
 // a hardware-wallet style enrollment: fresh FR-CCR keys, the device only signs
 r = await send(rpc, payer, [await ixEnroll(other, payer, B.vault, B.w.lbl, rent)]);
 ok(r.ok, 'an address enrolls an account with keys not derived from its seed');

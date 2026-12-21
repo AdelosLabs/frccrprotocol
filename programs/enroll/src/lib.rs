@@ -55,6 +55,9 @@ fn process(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> Progra
     if *system.key != SYSTEM { return Err(Err::BadSystem.into()); }
 
     create_pda(payer, entry, system, lamports, ENTRY_LEN as u64, program_id, &[b"enroll", owner.key.as_ref(), &[bump]])?;
+    // an account left with no lamports is wiped when the transaction ends: the call would succeed and save nothing
+    // (any other amount below the rent minimum fails the whole transaction in the runtime's rent check)
+    if entry.lamports() == 0 { return Err(Err::BadData.into()); }
 
     let mut d = entry.try_borrow_mut_data()?;
     d[..8].copy_from_slice(MAGIC);
