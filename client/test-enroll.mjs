@@ -2,7 +2,7 @@
 // same transaction that registers it; the entry is write-once, needs the wallet's signature and a matching vault.
 // Run: EXTRA_ARGS="--bpf-program 7NhXhuVfq7ooSXV5MEauByyuex32NLQesgNixv6gV9TV target/deploy/frccr_enroll.so" scripts/localnet.sh
 import { randomBytes } from 'node:crypto';
-import { createSolanaRpc, createKeyPairSignerFromPrivateKeyBytes, generateKeyPairSigner, lamports } from '@solana/kit';
+import { createSolanaRpc, createKeyPairSignerFromPrivateKeyBytes, generateKeyPairSigner, lamports, AccountRole } from '@solana/kit';
 import { sha256 } from '@noble/hashes/sha2';
 import * as F from './frccr.mjs';
 import { send, errCode } from './wallet.mjs';
@@ -55,6 +55,20 @@ r = await send(rpc, payer, [await ixEnroll(other, payer, B.vault, A.w.lbl, rent)
 ok(!r.ok && errCode(r) === 5, 'a label that is not the vault\'s is refused (LabelMismatch)');
 r = await send(rpc, payer, [await ixEnroll(other, payer, payer.address, B.w.lbl, rent)]);
 ok(!r.ok && errCode(r) === 4, 'an account that is not an FR-CCR vault is refused (NotAVault)');
+
+// a stranger cannot block an enrollment by sending lamports to the entry's predictable address first
+const tip = (to, n) => { const d = new Uint8Array(12); const v = new DataView(d.buffer); v.setUint32(0, 2, true); v.setBigUint64(4, BigInt(n), true);
+  return { programAddress: F.SYSTEM, accounts: [{ address: payer.address, role: AccountRole.WRITABLE_SIGNER, signer: payer }, { address: to, role: AccountRole.WRITABLE }], data: d }; };
+// the least a stranger can send to a new address is the rent of an empty account (the runtime refuses less)
+const rent0 = await rpc.getMinimumBalanceForRentExemption(0n).send();
+for (const [n, what] of [[rent0, 'the rent of an empty account'], [rent + 5n, 'more than the entry\'s rent']]) {
+  const victim = await generateKeyPairSigner();
+  const C = await account(new Uint8Array(randomBytes(64)), new Uint8Array(randomBytes(64)));
+  ok((await send(rpc, payer, [reg(C), tip(await entryAddress(victim.address), n)])).ok, `a stranger sends ${what} to the entry address of a wallet that has not enrolled`);
+  r = await send(rpc, payer, [await ixEnroll(victim, payer, C.vault, C.w.lbl, rent)]);
+  const ce = r.ok && decodeEntry(Buffer.from((await read(await entryAddress(victim.address))).data[0], 'base64'));
+  ok(ce && ce.owner === victim.address && ce.vault === C.vault, `the wallet still enrolls after a stranger sent ${what}` + (r.ok ? '' : ': ' + r.err));
+}
 
 // a hardware-wallet style enrollment: fresh FR-CCR keys, the device only signs
 r = await send(rpc, payer, [await ixEnroll(other, payer, B.vault, B.w.lbl, rent)]);

@@ -43,7 +43,8 @@ fn process(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> Progra
     if !owner.is_signer || !payer.is_signer { return Err(Err::NotSigner.into()); }
     let (pda, bump) = Pubkey::find_program_address(&[b"enroll", owner.key.as_ref()], program_id);
     if *entry.key != pda || !entry.is_writable { return Err(Err::BadEntry.into()); }
-    if entry.lamports() != 0 || !entry.data_is_empty() { return Err(Err::AlreadyEnrolled.into()); }
+    // lamports alone do not count: anyone can send them to this address (create_pda takes it over)
+    if !entry.data_is_empty() || *entry.owner != SYSTEM { return Err(Err::AlreadyEnrolled.into()); }
     {
         let d = vault.try_borrow_data()?;
         if *vault.owner != FRCCR || d.len() < 40 || d[..8] != VAULT_DISC { return Err(Err::NotAVault.into()); }
@@ -53,14 +54,7 @@ fn process(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> Progra
     let slot = u64::from_le_bytes(clock.try_borrow_data()?[..8].try_into().map_err(|_| Err::BadClock)?);
     if *system.key != SYSTEM { return Err(Err::BadSystem.into()); }
 
-    // SystemInstruction::CreateAccount { lamports, space, owner }; creation fails if the address is in use
-    let mut ix = Vec::with_capacity(52);
-    ix.extend_from_slice(&0u32.to_le_bytes());
-    ix.extend_from_slice(&lamports.to_le_bytes());
-    ix.extend_from_slice(&(ENTRY_LEN as u64).to_le_bytes());
-    ix.extend_from_slice(program_id.as_ref());
-    let create = Instruction { program_id: SYSTEM, accounts: vec![AccountMeta::new(*payer.key, true), AccountMeta::new(pda, true)], data: ix };
-    solana_cpi::invoke_signed(&create, &[payer.clone(), entry.clone(), system.clone()], &[&[b"enroll", owner.key.as_ref(), &[bump]]])?;
+    create_pda(payer, entry, system, lamports, ENTRY_LEN as u64, program_id, &[b"enroll", owner.key.as_ref(), &[bump]])?;
 
     let mut d = entry.try_borrow_mut_data()?;
     d[..8].copy_from_slice(MAGIC);
@@ -70,4 +64,33 @@ fn process(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> Progra
     d[104..112].copy_from_slice(&slot.to_le_bytes());
     solana_msg::msg!("enrolled at slot {}", slot);
     Ok(())
+}
+
+/// Make `acct` a `space`-byte account owned by `owner`, at a PDA. CreateAccount refuses an address that already holds
+/// lamports, and anyone can send lamports to a predictable address, so a stranger could block creation for the rent
+/// of an empty account (about 0.0009 SOL). An address that is still the System program's and holds no data is taken over instead: topped up to
+/// `lamports` by the payer, then allocated and assigned under the PDA's seeds.
+fn create_pda<'a>(payer: &AccountInfo<'a>, acct: &AccountInfo<'a>, system: &AccountInfo<'a>, lamports: u64, space: u64, owner: &Pubkey,
+              seeds: &[&[u8]]) -> ProgramResult {
+    let sys = |accounts: Vec<AccountMeta>, data: Vec<u8>| Instruction { program_id: SYSTEM, accounts, data };
+    let have = acct.lamports();
+    if have == 0 {
+        let mut d = Vec::with_capacity(52); // CreateAccount { lamports, space, owner }
+        d.extend_from_slice(&0u32.to_le_bytes()); d.extend_from_slice(&lamports.to_le_bytes());
+        d.extend_from_slice(&space.to_le_bytes()); d.extend_from_slice(owner.as_ref());
+        return solana_cpi::invoke_signed(&sys(vec![AccountMeta::new(*payer.key, true), AccountMeta::new(*acct.key, true)], d),
+            &[payer.clone(), acct.clone(), system.clone()], &[seeds]);
+    }
+    if have < lamports {
+        let mut d = Vec::with_capacity(12); // Transfer { lamports }
+        d.extend_from_slice(&2u32.to_le_bytes()); d.extend_from_slice(&(lamports - have).to_le_bytes());
+        solana_cpi::invoke(&sys(vec![AccountMeta::new(*payer.key, true), AccountMeta::new(*acct.key, false)], d),
+            &[payer.clone(), acct.clone(), system.clone()])?;
+    }
+    let mut d = Vec::with_capacity(12); // Allocate { space }
+    d.extend_from_slice(&8u32.to_le_bytes()); d.extend_from_slice(&space.to_le_bytes());
+    solana_cpi::invoke_signed(&sys(vec![AccountMeta::new(*acct.key, true)], d), &[acct.clone(), system.clone()], &[seeds])?;
+    let mut d = Vec::with_capacity(36); // Assign { owner }
+    d.extend_from_slice(&1u32.to_le_bytes()); d.extend_from_slice(owner.as_ref());
+    solana_cpi::invoke_signed(&sys(vec![AccountMeta::new(*acct.key, true)], d), &[acct.clone(), system.clone()], &[seeds])
 }

@@ -91,15 +91,9 @@ fn create(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> Program
     let lamports = u64::from_le_bytes(data[64..72].try_into().unwrap());
     let (pda, bump) = Pubkey::find_program_address(&[b"upgrader", program, owner], program_id);
     if *record.key != pda { return Err(Err::BadRecord.into()); }
-    if record.lamports() != 0 || !record.data_is_empty() { return Err(Err::AlreadyExists.into()); }
-    // SystemInstruction::CreateAccount { lamports, space, owner }
-    let mut ix = Vec::with_capacity(52);
-    ix.extend_from_slice(&0u32.to_le_bytes());
-    ix.extend_from_slice(&lamports.to_le_bytes());
-    ix.extend_from_slice(&(RECORD_LEN as u64).to_le_bytes());
-    ix.extend_from_slice(program_id.as_ref());
-    let create = Instruction { program_id: SYSTEM, accounts: vec![AccountMeta::new(*payer.key, true), AccountMeta::new(pda, true)], data: ix };
-    solana_cpi::invoke_signed(&create, &[payer.clone(), record.clone(), system.clone()], &[&[b"upgrader", program, owner, &[bump]]])?;
+    // lamports alone do not count: anyone can send them to this address (create_pda takes it over)
+    if !record.data_is_empty() || *record.owner != SYSTEM { return Err(Err::AlreadyExists.into()); }
+    create_pda(payer, record, system, lamports, RECORD_LEN as u64, program_id, &[b"upgrader", program, owner, &[bump]])?;
     let mut d = record.try_borrow_mut_data()?;
     d[..8].copy_from_slice(MAGIC);
     d[PROGRAM].copy_from_slice(program);
@@ -179,4 +173,33 @@ fn handover(program_id: &Pubkey, accounts: &[AccountInfo]) -> ProgramResult {
         &[&[b"upgrader", &r[PROGRAM], &r[OWNER], &[r[BUMP]]]])?;
     solana_msg::msg!("handed {} to {}", target.key, new_authority.key);
     Ok(())
+}
+
+/// Make `acct` a `space`-byte account owned by `owner`, at a PDA. CreateAccount refuses an address that already holds
+/// lamports, and anyone can send lamports to a predictable address, so a stranger could block creation for the rent
+/// of an empty account (about 0.0009 SOL). An address that is still the System program's and holds no data is taken over instead: topped up to
+/// `lamports` by the payer, then allocated and assigned under the PDA's seeds.
+fn create_pda<'a>(payer: &AccountInfo<'a>, acct: &AccountInfo<'a>, system: &AccountInfo<'a>, lamports: u64, space: u64, owner: &Pubkey,
+              seeds: &[&[u8]]) -> ProgramResult {
+    let sys = |accounts: Vec<AccountMeta>, data: Vec<u8>| Instruction { program_id: SYSTEM, accounts, data };
+    let have = acct.lamports();
+    if have == 0 {
+        let mut d = Vec::with_capacity(52); // CreateAccount { lamports, space, owner }
+        d.extend_from_slice(&0u32.to_le_bytes()); d.extend_from_slice(&lamports.to_le_bytes());
+        d.extend_from_slice(&space.to_le_bytes()); d.extend_from_slice(owner.as_ref());
+        return solana_cpi::invoke_signed(&sys(vec![AccountMeta::new(*payer.key, true), AccountMeta::new(*acct.key, true)], d),
+            &[payer.clone(), acct.clone(), system.clone()], &[seeds]);
+    }
+    if have < lamports {
+        let mut d = Vec::with_capacity(12); // Transfer { lamports }
+        d.extend_from_slice(&2u32.to_le_bytes()); d.extend_from_slice(&(lamports - have).to_le_bytes());
+        solana_cpi::invoke(&sys(vec![AccountMeta::new(*payer.key, true), AccountMeta::new(*acct.key, false)], d),
+            &[payer.clone(), acct.clone(), system.clone()])?;
+    }
+    let mut d = Vec::with_capacity(12); // Allocate { space }
+    d.extend_from_slice(&8u32.to_le_bytes()); d.extend_from_slice(&space.to_le_bytes());
+    solana_cpi::invoke_signed(&sys(vec![AccountMeta::new(*acct.key, true)], d), &[acct.clone(), system.clone()], &[seeds])?;
+    let mut d = Vec::with_capacity(36); // Assign { owner }
+    d.extend_from_slice(&1u32.to_le_bytes()); d.extend_from_slice(owner.as_ref());
+    solana_cpi::invoke_signed(&sys(vec![AccountMeta::new(*acct.key, true)], d), &[acct.clone(), system.clone()], &[seeds])
 }
