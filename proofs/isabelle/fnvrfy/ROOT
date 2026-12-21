@@ -1,0 +1,5 @@
+session FNVRFY = HOL +
+  description "frccr-fnvrfy: each NTT butterfly, as the exact integer expression the code computes (pinned by the
+    Kani harnesses in crates/frccr-kani), is the butterfly mod q."
+  options [timeout = 600]
+  theories Butterflies

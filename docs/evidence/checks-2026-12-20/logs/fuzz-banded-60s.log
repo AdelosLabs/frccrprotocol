@@ -1,0 +1,10 @@
+INFO: Seed: 620701836
+#60	INITED cov: 329 ft: 947 corp: 48/9032b exec/s: 0 rss: 49Mb
+#512	pulse  cov: 329 ft: 947 corp: 48/9032b lim: 1361 exec/s: 256 rss: 59Mb
+#1024	pulse  cov: 329 ft: 947 corp: 48/9032b lim: 1371 exec/s: 256 rss: 70Mb
+#2048	pulse  cov: 329 ft: 947 corp: 48/9032b lim: 1381 exec/s: 341 rss: 88Mb
+#4096	pulse  cov: 329 ft: 947 corp: 48/9025b lim: 1391 exec/s: 292 rss: 130Mb
+#8192	pulse  cov: 329 ft: 950 corp: 49/10181b lim: 1431 exec/s: 341 rss: 220Mb
+#16384	pulse  cov: 329 ft: 950 corp: 49/10131b lim: 1501 exec/s: 372 rss: 398Mb
+#24882	DONE   cov: 329 ft: 952 corp: 50/10791b lim: 1571 exec/s: 407 rss: 401Mb
+Done 24882 runs in 61 second(s)

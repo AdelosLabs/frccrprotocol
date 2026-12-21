@@ -1,0 +1,6 @@
+session FRCCR_Events in "." = HOL +
+  description "Game step G6: an accepted reveal of an unrequested action implies an alternative head preimage,
+    an H2 collision in the Merkle check, or a fresh hit into the target set (paper, Lemmas c and d)."
+  options [timeout = 600]
+  theories
+    Events

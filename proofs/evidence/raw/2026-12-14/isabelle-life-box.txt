@@ -1,0 +1,8 @@
+FRCCR_Life: theory FRCCR_Life.Key_Additive
+FRCCR_Life: theory FRCCR_Life.Game 100% (9.656s cumulated time)
+FRCCR_Life: theory FRCCR_Life.Key_Mult 100% (3.559s cumulated time)
+FRCCR_Life: theory FRCCR_Life.Key_Additive 100% (1.082s cumulated time)
+Timing FRCCR_Life (4 threads, 12.643s elapsed time, 28.612s cpu time, 1.975s GC time, factor 2.26)
+Finished FRCCR_Life (0:00:27 elapsed time, 0:00:50 cpu time, factor 1.84)
+Finished at Mon Dec 14 09:31:34 GMT 2026
+exit 0

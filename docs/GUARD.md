@@ -1,0 +1,156 @@
+# The guard: hold and veto, and the protections built on it
+
+Status: specification for protocol version 1.1. Code: `crates/frccr-core/src/guard.rs` (shared by both programs),
+`programs/frccr`, `programs/frccr-fast`. Proof: `proofs/ec/HoldVeto.ec`.
+
+FR-CCR stops anyone who lacks the owner's key. The guard limits what someone who *has* the everyday key can do: a thief
+with the whole everyday seed, malware on the owner's device, or a person forcing the owner to pay. Everything here is
+hash-only and enforced by the program; no third party, no new cryptographic assumption.
+
+## 1. The rule
+
+Each account may carry a **policy**: an outflow cap `V` lamports per window of `L` slots, a hold time `T` slots, an
+optional allow-list of up to four recipients, and an optional deposit floor.
+
+- An action **inside** the policy executes on reveal, as today.
+- An action **outside** it does not execute on reveal. The reveal still consumes the cell, but the program only records
+  the action's digest and a maturity slot `T` later. After maturity anyone may execute it (`execute_held`), passing
+  the action bytes, which must hash to the recorded digest.
+- Before maturity, **any veto credential** cancels it, once.
+
+Spending outside the policy needs the everyday key and `T` slots of silence from every key. Stopping it needs any one
+key, once. The attacker needs everything for a long time; the defender needs one thing for a moment.
+
+An account with no policy (every account before 1.1, and any account that never sets one) behaves exactly as before.
+
+### What is outside the policy
+
+| Action | Inside when |
+|---|---|
+| Transfer `to`, `l` | the window's outflow plus `l` stays within `V`, and the allow-list is empty or holds `to` |
+| Tip `l` | the window's outflow plus `l` stays within `V` |
+| Session grant (any scheme) with cap `c` | the window's outflow plus `c` stays within `V`: session budgets count inside `V` |
+| Invoke | never, unless wrapped in an outcome bound (section 3) that limits the account's own lamport change; then its worst case counts as outflow |
+| Session revoke, device revoke, Noop | always (they only take authority away) |
+| Set policy | the new policy is no looser in every field (lower or equal `V`, longer or equal `L` and `T`, higher or equal deposit floor, an allow-list that only removes entries, or turns one on) |
+| Rotate (main or a device), set guardians, set duress, set heir, add device, turn the policy off | never |
+| Rotate on the recovery track | always: the recovery path already waits about seven days |
+
+A batch is held if any item is. One action may be held at a time; a second outside-policy reveal while one is held is
+refused (`HoldBusy`), and refused before its cell is consumed.
+
+Every window and hold is bounded (at most `guard::MAX_SLOTS`, about 28 days), and a rotation on the recovery track
+clears the whole guard, so a thief who tightens the policy to the limit can delay the owner but never freeze the
+account for good.
+
+### Vetoes, and rank
+
+A veto is a bare reveal with one fixed effect, the same pattern as the recovery claim, so a copy taken from the mempool
+can only veto again. Veto credentials:
+
+1. **The everyday key** (main track or a device branch): reveals the current attempt's credential, which retires that
+   attempt and closes any open window, so the revealed secret is never current again.
+2. **The recovery key**: the same on the recovery track. It also **locks** the account: held actions cannot mature, and
+   every value-moving action is held, until the recovery track rotates the keys. This is the rank that settles Fable's
+   open point: a thief holding the everyday seed can veto the owner, but the owner's recovery veto outranks it.
+3. **A guardian** (up to two): a hash-chain credential that can veto and do nothing else. A guardian veto pays a
+   deposit to the account, so griefing costs the guardian.
+4. **The duress code**: a hash-chain credential that vetoes and locks, exactly like the recovery veto, while the owner's
+   wallet shows nothing unusual.
+
+While the account is locked, the everyday key and its devices can no longer cancel a recovery claim, so the owner's
+recovery key always reaches the rotation: the claim runs its full wait, the account moves to its recovery track, and
+the rotation there clears the lock.
+
+A key veto reveals the attempt's credential, so it is exposed in the mempool before it lands, as a reveal is. Whoever
+copies it can at most commit to that attempt; the veto retires the attempt when it lands, so the copy can only be
+used if the veto is kept out for longer than the commit window, which is the censorship bound the reveal already
+relies on.
+
+A veto also cancels a pending inheritance claim.
+
+## 2. The guarantee (proved in `proofs/ec/HoldVeto.ec`)
+
+(a) **Safety of the hold.** If a held action executes at slot `s`, it was revealed at some `s0 <= s - T` and no veto
+was accepted in `[s0, s]`.
+
+(b) **Monotonicity.** The policy in force at `s` is no looser than any policy in force during `[s - T, s]`, unless a
+loosening matured unvetoed.
+
+(c) **Bounded loss.** While no held action executes, an adversary holding the entire everyday seed removes at most
+`V` for each window it touches: over `t` slots from the start of the current window, at most `V * (floor(t / L) + 1)`
+(`bounded_loss`). Nothing held can execute in that time if some device holding a veto credential reads the chain at
+least once every `T - Delta_obs - Delta_inc` slots, since it vetoes first. The inside-policy drain stops when the
+owner locks the account with the recovery key: a locked account pays nothing (`locked_pays_nothing`), so the loss is
+at most `V * (floor(t / L) + 1)` for `t` the slots from the compromise to the lock. An everyday-key veto stops one held
+action; it does not stop the drain, because the adversary still holds that key.
+
+## 3. Outcome-bound actions
+
+`Bound { expect, inner }` carries the balance changes the owner expects: for each listed account, the lamports or the
+SPL token amount, a minimum and a maximum change. The program reads them before the inner action runs and after, and
+reverts the whole transaction if any change falls outside its range. The accounts follow the action's own accounts in
+the reveal, in order. Token amounts are read only from accounts owned by the Token or Token-2022 program.
+
+This stops drainers and hidden effects: a signed-looking swap that would also empty the account cannot execute,
+because the commitment already says what may change. It is also what lets an `Invoke` count against `V` instead of
+always being held.
+
+## 4. Spoken read-back
+
+`frccr_wallet::readback` renders the committed action bytes into words: the same bytes give the same words on every
+device, amounts are spelled in full, and a recipient is a saved name plus three check words taken from the address
+hash, never hexadecimal. The rendering is injective on the action class (tested over generated actions, as the codec is),
+so two different actions never read the same. The wallet speaks the bytes it is about to hash; a second device reads
+any held action it finds and offers the veto. Voice is output and command input only: there is no voiceprint, no
+speaker verification and no deepfake detection, which the program could not check and which would make biometric data.
+
+## 5. The protections built on the guard
+
+- **Device branches.** Up to four devices may each hold their own main-authority track (tracks 2 to 5), with its own
+  cells. Revoking a device (`RevokeDevice`) is immediate from the main key or any device; adding one is held. The
+  recovery key's veto locks every device out of value-moving actions at once.
+  A lost phone is cut off without rotating everyone's keys. Branches end with the epoch: a rotation clears them.
+- **Duress code** (section 1, veto 4). In the wallet: a second passcode that opens a normal-looking wallet and locks the
+  account in the background.
+- **Inheritance.** The owner names an heir address, an heir chain and a wait (at least the recovery wait). The heir's
+  claim starts the wait; any action by the everyday key, any veto, cancels it. After the wait anyone may finish it,
+  which pays the balance above rent to the heir and freezes the account. A dead man's switch with no third party.
+- **Guardians and shares.** Guardians veto only (section 1). The recovery seed can be split by Shamir's scheme over
+  GF(256) in the wallet (`frccr_wallet::shares`): any `k` of `n` shares rebuild it, fewer reveal nothing, with no
+  computational assumption at all.
+- **Detection from the owner's devices.** No watchtower. Each wallet start reads the account and reports, in plain
+  words with one action (veto): an attempt counter above zero that this device did not cause, deposits forfeited to the
+  account, a held action or a claim it did not make, a guardian veto, a lock (`frccr_wallet::alarms`, read by
+  `frccr_engine::Engine::alarms`; a wallet can show the most pressing one with a button that sends a veto).
+- **Deposit floor scaled to value.** The policy may raise the base deposit `d0` for the account. Theorem 2 is
+  parametric in `d0`, so the cost of freezing scales linearly with no new proof. Raising it is immediate; lowering it
+  is held.
+
+## 6. Quick pay without Falcon
+
+`SessionGrantWots { root, expires_slot, cap }` grants a Winternitz one-time-signature session: `root` is a Merkle root
+of 2^10 one-time public keys derived from the owner's key and the cell that makes the grant, which the program
+records, so every grant has its own keys and any device finds them again from the chain. A payment signs `(program, label, epoch, seq, to, lamports)`
+with leaf `seq - base` and is verified in one transaction: hash-only, no lattice. The vault's counter moves on after
+each payment, so a leaf signs at most one executed payment; a second signature for the same leaf finds the counter past
+it. Every device derives the same keys, so it stays stateless. Two devices racing the same leaf can expose a forgery
+window for that one leaf, bounded by the session's cap, which counts inside `V`.
+
+The seed is bound to the account label as well as the key, epoch, track and cell, so one key behind two accounts never
+gives both the same one-time secrets. Measured on a local Agave 4.4.2 validator: a payment costs 118,029 compute units
+with Anchor and 102,741 with Pinocchio (Falcon-512 quick pay: 228,349), in one version 1 transaction of about 2.5 kB (a 2,144-byte signature and a 320-byte
+path). Building the 1,024-leaf tree takes about 45 s in the JavaScript client and is done once per grant; the Rust
+engine builds it only for the cell the guard records.
+
+## 7. Layout
+
+The guard is a fixed 765-byte region at the end of the vault (`frccr_core::guard::LEN`); `migrate` grows an older
+vault, which reads as "no policy". Offsets are in `guard.rs`.
+
+## 8. Actions the policy cannot value
+
+The policy counts lamports leaving the account. An action that calls another program (a token transfer, a swap) is
+inside the policy only when it is bound with an expectation on the account's lamports; otherwise it is held for the
+hold time and can be stopped like any held action. Token transfers are bound to the exact drop in the sender's
+token balance, so a held one can only ever move what it says.

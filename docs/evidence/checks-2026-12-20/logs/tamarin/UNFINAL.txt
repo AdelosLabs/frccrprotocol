@@ -1,0 +1,290 @@
+maude tool: 'maude'
+ checking version: 3.5.1. OK.
+ checking installation: OK.
+[Theory FRCCR] Theory loaded
+[Theory FRCCR] Theory translated
+[Theory FRCCR] Derivation checks started
+[Theory FRCCR] Derivation checks ended
+[Theory FRCCR] Theory closed
+[Saturating Sources] Step 1 (Max 5)
+[Saturating Sources] Done
+theory FRCCR
+
+begin
+
+// Function signature and definition of the equational theory E
+
+functions: F/2, H1/2, fst/1, pair/2, snd/1
+equations: fst(<x.1, x.2>) = x.1, snd(<x.1, x.2>) = x.2
+
+rule (modulo E) Register:
+   [ Fr( ~k ), Fr( ~a ) ]
+  --[ Registered( ~a, ~k ) ]->
+   [ !Key( ~a, ~k ), Out( ~a ) ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) Corrupt:
+   [ !Key( a, k ) ] --[ Corrupt( a ) ]-> [ Out( k ) ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) Open:
+   [ !Key( a, k ), In( i ) ]
+  --[ Once( <'open', a, i> ) ]->
+   [ !Opened( a, i ) ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) Commit:
+   [ !Opened( a, i ), In( c ) ]
+  --[ Committed( a, i, c ) ]->
+   [ !Com( a, i, c ) ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) Close:
+   [ !Opened( a, i ) ]
+  --[ Once( <'close', a, i> ), Closed( a, i ) ]->
+   [ !ClosedFinal( a, i ) ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) Reveal:
+   [
+   !ClosedFinal( a, i ), !Key( a, k ),
+   !Com( a, i, H1(F(k, i), <a, rid, act>) ), In( <F(k, i), rid, act> )
+   ]
+  --[
+  Once( <'accept', a, i> ), Once( <'rid', a, rid> ),
+  Accept( a, i, rid, act )
+  ]->
+   [ ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) OwnerCommit:
+   [ !Key( a, k ), In( <i, rid, act> ) ]
+  --[ Request( a, rid, act ), Committing( a, i, rid ) ]->
+   [ Pending( a, i, rid, act ), Out( H1(F(k, i), <a, rid, act>) ) ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) SeeClose:
+   [ !ClosedFinal( a, i ) ] --> [ !SeenClose( a, i ) ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) SeeClaimedClose:
+   [ In( <'closed', a, i> ) ] --> [ !SeenClose( a, i ) ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) OwnerReveal:
+   [ Pending( a, i, rid, act ), !Key( a, k ), !SeenClose( a, i ) ]
+  --[ OwnerRevealed( a, i ) ]->
+   [ Out( <F(k, i), rid, act> ) ]
+
+  /* has exactly the trivial AC variant */
+
+restriction once:
+  "∀ x #p #q. ((Once( x ) @ #p) ∧ (Once( x ) @ #q)) ⇒ (#p = #q)"
+  // safety formula
+
+  /*
+  expanded formula:
+  "∀ x #p #q. ((Once( x ) @ #p) ∧ (Once( x ) @ #q)) ⇒ (#p = #q)"
+  */
+
+restriction commit_before_close:
+  "∀ a i c #p #q.
+    ((Committed( a, i, c ) @ #p) ∧ (Closed( a, i ) @ #q)) ⇒ (#p < #q)"
+  // safety formula
+
+  /*
+  expanded formula:
+  "∀ a i c #p #q.
+    ((Committed( a, i, c ) @ #p) ∧ (Closed( a, i ) @ #q)) ⇒ (#p < #q)"
+  */
+
+lemma executable:
+  exists-trace
+  "∃ a i rid act #t #r.
+    (((Accept( a, i, rid, act ) @ #t) ∧ (Request( a, rid, act ) @ #r)) ∧
+     (#r < #t)) ∧
+    (¬(∃ #c. Corrupt( a ) @ #c))"
+/*
+guarded formula characterizing all satisfying traces:
+"∃ a i rid act #t #r.
+  (Accept( a, i, rid, act ) @ #t) ∧ (Request( a, rid, act ) @ #r)
+ ∧
+  (#r < #t) ∧ (∀ #c. (Corrupt( a ) @ #c) ⇒ ⊥)"
+*/
+simplify
+solve( !ClosedFinal( a, i ) ▶₀ #t )
+  case Close
+  solve( !Key( ~a, k.1 ) ▶₁ #t )
+    case Register
+    solve( !Com( ~a, i.1, H1(F(~k.1, i.1), <~a, rid, act>) ) ▶₂ #t )
+      case Commit
+      solve( !Key( ~a, k ) ▶₀ #r )
+        case Register
+        solve( !KU( F(~k, i.1) ) @ #vk.1 )
+          case OwnerReveal_case_1
+          solve( !KU( H1(F(~k, i.1), <~a, rid, act>) ) @ #vk.9 )
+            case OwnerCommit
+            SOLVED // trace found
+          qed
+        qed
+      qed
+    qed
+  qed
+qed
+
+lemma no_forgery:
+  all-traces
+  "∀ a i rid act #t.
+    (Accept( a, i, rid, act ) @ #t) ⇒
+    ((∃ #r. (Request( a, rid, act ) @ #r) ∧ (#r < #t)) ∨
+     (∃ #c. Corrupt( a ) @ #c))"
+/*
+guarded formula characterizing all counter-examples:
+"∃ a i rid act #t.
+  (Accept( a, i, rid, act ) @ #t)
+ ∧
+  (∀ #r. (Request( a, rid, act ) @ #r) ⇒ ¬(#r < #t)) ∧
+  (∀ #c. (Corrupt( a ) @ #c) ⇒ ⊥)"
+*/
+simplify
+solve( !ClosedFinal( a, i ) ▶₀ #t )
+  case Close
+  solve( !Key( ~a, k ) ▶₁ #t )
+    case Register
+    solve( !Com( ~a, i, H1(F(~k, i), <~a, rid, act>) ) ▶₂ #t )
+      case Commit
+      solve( !KU( F(~k, i) ) @ #vk.1 )
+        case OwnerReveal_case_2
+        solve( !KU( H1(F(~k, i), <~a, rid, act>) ) @ #vk.8 )
+          case c_H1
+          solve( !KU( ~a ) @ #vk.15 )
+            case Register
+            SOLVED // trace found
+          qed
+        qed
+      qed
+    qed
+  qed
+qed
+
+lemma one_action_per_attempt:
+  all-traces
+  "∀ a i x y r1 r2 #p #q.
+    ((Accept( a, i, r1, x ) @ #p) ∧ (Accept( a, i, r2, y ) @ #q)) ⇒
+    (#p = #q)"
+/*
+guarded formula characterizing all counter-examples:
+"∃ a i x y r1 r2 #p #q.
+  (Accept( a, i, r1, x ) @ #p) ∧ (Accept( a, i, r2, y ) @ #q) ∧ ¬(#p = #q)"
+*/
+simplify
+by contradiction /* from formulas */
+
+lemma at_most_once:
+  all-traces
+  "∀ a rid i j x y #p #q.
+    ((Accept( a, i, rid, x ) @ #p) ∧ (Accept( a, j, rid, y ) @ #q)) ⇒
+    (#p = #q)"
+/*
+guarded formula characterizing all counter-examples:
+"∃ a rid i j x y #p #q.
+  (Accept( a, i, rid, x ) @ #p) ∧ (Accept( a, j, rid, y ) @ #q)
+ ∧
+  ¬(#p = #q)"
+*/
+simplify
+by contradiction /* from formulas */
+
+lemma collision_both_execute:
+  exists-trace
+  "∃ a i j r1 r2 x y #c1 #c2 #p #q.
+    ((((((Committing( a, i, r1 ) @ #c1) ∧ (Committing( a, i, r2 ) @ #c2)) ∧
+        (¬(r1 = r2))) ∧
+       (Accept( a, i, r1, x ) @ #p)) ∧
+      (Accept( a, j, r2, y ) @ #q)) ∧
+     (¬(i = j))) ∧
+    (¬(∃ #c. Corrupt( a ) @ #c))"
+/*
+guarded formula characterizing all satisfying traces:
+"∃ a i j r1 r2 x y #c1 #c2 #p #q.
+  (Committing( a, i, r1 ) @ #c1) ∧
+  (Committing( a, i, r2 ) @ #c2) ∧
+  (Accept( a, i, r1, x ) @ #p) ∧
+  (Accept( a, j, r2, y ) @ #q)
+ ∧
+  (¬(r1 = r2)) ∧ (¬(i = j)) ∧ (∀ #c. (Corrupt( a ) @ #c) ⇒ ⊥)"
+*/
+simplify
+solve( !Key( a, k ) ▶₀ #c1 )
+  case Register
+  solve( !Key( ~a, k.1 ) ▶₀ #c2 )
+    case Register
+    solve( !ClosedFinal( ~a, i ) ▶₀ #p )
+      case Close
+      solve( !Key( ~a, k.1 ) ▶₁ #p )
+        case Register
+        solve( !Com( ~a, i, H1(F(~k, i), <~a, r1, x>) ) ▶₂ #p )
+          case Commit
+          solve( !ClosedFinal( ~a, j ) ▶₀ #q )
+            case Close
+            solve( !Key( ~a, k.1 ) ▶₁ #q )
+              case Register
+              solve( !Com( ~a, j, H1(F(~k, j), <~a, r2, y>) ) ▶₂ #q )
+                case Commit
+                solve( !KU( F(~k, i) ) @ #vk.13 )
+                  case OwnerReveal_case_1
+                  solve( !KU( F(~k, j) ) @ #vk.16 )
+                    case OwnerReveal_case_1
+                    solve( !KU( H1(F(~k, i), <~a, r1, x>) ) @ #vk.18 )
+                      case OwnerCommit
+                      solve( !KU( H1(F(~k, j), <~a, r2, y>) ) @ #vk.22 )
+                        case OwnerCommit
+                        SOLVED // trace found
+                      qed
+                    qed
+                  qed
+                qed
+              qed
+            qed
+          qed
+        qed
+      qed
+    qed
+  qed
+qed
+
+/* All wellformedness checks were successful. */
+
+/*
+Generated from:
+Tamarin version 1.12.0
+Maude version 3.5.1
+Git revision: 82780bbaf3328a45f624ddb41e51bf75425f851c (with uncommited changes), branch: master
+Compiled at: 2026-03-07 14:22:39.174278293 UTC
+*/
+
+end
+
+==============================================================================
+summary of summaries:
+
+analyzed: frccr.spthy
+
+  processing time: 1.43s
+  
+  executable (exists-trace): verified (8 steps)
+  no_forgery (all-traces): falsified - found trace (8 steps)
+  one_action_per_attempt (all-traces): verified (2 steps)
+  at_most_once (all-traces): verified (2 steps)
+  collision_both_execute (exists-trace): verified (14 steps)
+
+==============================================================================

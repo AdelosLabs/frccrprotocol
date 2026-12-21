@@ -1,0 +1,6 @@
+~/frccr-audit: 2026-12-13T16:53 to 2026-12-14T11:00 UTC, 1883 rounds, providers helius, alchemy, quicknode
+  helius     reads 7124, unanswered 4 (0.056%), finalized answers judged 5243, wrong 0: p < 5.72e-4 (95%, none seen)
+  alchemy    reads 6863, unanswered 0 (0.000%), finalized answers judged 5243, wrong 0: p < 5.72e-4 (95%, none seen)
+  quicknode  reads 6833, unanswered 0 (0.000%), finalized answers judged 5243, wrong 0: p < 5.72e-4 (95%, none seen)
+  cross-provider block comparisons 1794, disagreements 0
+  a lie every provider tells together never shows as a disagreement: rho needs a node of our own, or providers on different clients

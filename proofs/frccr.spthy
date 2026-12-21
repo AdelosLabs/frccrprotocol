@@ -1,0 +1,193 @@
+theory FRCCR
+begin
+
+/*
+  FR-CCR ledger rules, symbolic model for the Tamarin prover.
+
+  What this proves: for any number of accounts, attempts, owner requests and adversary actions, with the adversary
+  controlling the network (it sees every honest emission, decides what is included and when, and may censor forever),
+  an action is accepted for an uncorrupted account only if its owner requested it. It also checks that the honest
+  flow can complete (executability), and that each of four weakened designs is attacked, which shows the lemmas are
+  not vacuous.
+
+  Several devices. Devices hold the key and nothing else, so a device is one firing of the owner rules; the adversary
+  chooses which requests, request identifiers and attempts they use, so any number of devices, crashes and retries is
+  covered. A request is an identifier and an action. The lemmas show that an executed action carries the identifier it
+  was requested with, that an identifier executes at most once (the program's log of executed identifiers), and that
+  two devices committing in the same attempt both get their requests executed, one per attempt. Two more weakened
+  designs, NO_DEDUP (no log) and UNBOUND_RID (the identifier is not inside the commitment), must be attacked.
+  The program's log keeps the last 32 identifiers; here it is unbounded, and the bounded log is proved in Isabelle
+  (Request_Log.thy).
+
+  Abstractions, stated so a reader can check them against the paper:
+  * Hashes are perfect (symbolic). F, H1 are free function symbols with no destructors, so they are one-way and
+    collision-free. The computational, quantum part of the argument is the paper's QROM proof, not this file.
+  * The per-attempt secret is F(k, i). The ledger's check "H0(secret) is the committed head for attempt i, and its
+    Merkle path reaches the account root" is modelled by matching the revealed value against F(k, i) for the
+    account's registered key. The ledger never outputs k; it only uses it to decide that check.
+  * The ledger is a finalized ledger. Rule D (the wallet reveals only once the close is final) is rule SeeClose,
+    the only way the wallet learns of a close. The variant UNFINAL adds a view of the close the adversary controls.
+  * Ledger guards that the program enforces are restrictions: an attempt opens and closes once, commitments land
+    only before the close, and the first valid reveal executes and the attempt dies.
+
+  Not covered here: completeness and the cost of freezing (Section 6 of the paper, checked by the exhaustive
+  checker), the recovery track, deposits, batches and session keys.
+
+  Run: scripts/prove.sh   (base theory must be all verified, each variant must falsify no_forgery)
+*/
+
+functions: F/2, H1/2
+
+
+/* ---------------- accounts ---------------- */
+
+rule Register:
+    [ Fr(~k), Fr(~a) ]
+  --[ Registered(~a, ~k) ]->
+    [ !Key(~a, ~k), Out(~a) ]
+
+rule Corrupt:
+    [ !Key(a, k) ]
+  --[ Corrupt(a) ]->
+    [ Out(k) ]
+
+/* ---------------- the ledger ---------------- */
+
+// The adversary picks which attempt opens; each (account, attempt) opens once.
+rule Open:
+    [ !Key(a, k), In(i) ]
+  --[ Once(<'open', a, i>) ]->
+    [ !Opened(a, i) ]
+
+// Anyone may place any commitment in an open attempt: the adversary decides inclusion.
+rule Commit:
+    [ !Opened(a, i), In(c) ]
+  --[ Committed(a, i, c) ]->
+    [ !Com(a, i, c) ]
+
+rule Close:
+    [ !Opened(a, i) ]
+  --[ Once(<'close', a, i>), Closed(a, i) ]->
+    [ !ClosedFinal(a, i) ]
+
+// A reveal of (secret, action) executes if the attempt is closed, the secret is the attempt's credential,
+// and the matching commitment was included. The first one executes and the attempt dies.
+#ifdef UNBOUND_RID
+// Broken: the identifier travels beside the commitment instead of inside it.
+rule Reveal:
+    [ !ClosedFinal(a, i), !Key(a, k), !Com(a, i, H1(F(k, i), <a, act>)), In(<F(k, i), rid, act>) ]
+  --[ Once(<'accept', a, i>), Once(<'rid', a, rid>), Accept(a, i, rid, act) ]->
+    [ ]
+#endif
+#ifdef NO_DEDUP
+// Broken: the program keeps no log of executed identifiers.
+rule Reveal:
+    [ !ClosedFinal(a, i), !Key(a, k), !Com(a, i, H1(F(k, i), <a, rid, act>)), In(<F(k, i), rid, act>) ]
+  --[ Once(<'accept', a, i>), Accept(a, i, rid, act) ]->
+    [ ]
+#endif
+#ifdef not UNBOUND_RID & not NO_DEDUP
+rule Reveal:
+    [ !ClosedFinal(a, i), !Key(a, k), !Com(a, i, H1(F(k, i), <a, rid, act>)), In(<F(k, i), rid, act>) ]
+  --[ Once(<'accept', a, i>), Once(<'rid', a, rid>), Accept(a, i, rid, act) ]->
+    [ ]
+#endif
+
+#ifdef REUSE
+// Broken: the reveal names the attempt its credential came from, and the ledger checks only that the credential
+// is the account's, not that it belongs to this attempt.
+rule RevealAnyAttempt:
+    [ !ClosedFinal(a, i), !Key(a, k), !Com(a, i, H1(F(k, j), <a, rid, act>)), In(<j, F(k, j), rid, act>) ]
+  --[ Once(<'accept', a, i>), Once(<'rid', a, rid>), Accept(a, i, rid, act) ]->
+    [ ]
+#endif
+
+#ifdef LATE_COMMIT
+// Broken: commitments are still accepted after the close.
+rule LateCommit:
+    [ !ClosedFinal(a, i), In(c) ]
+  --[ LateCommitted(a, i, c) ]->
+    [ !Com(a, i, c) ]
+#endif
+
+/* ---------------- the owner's wallet ---------------- */
+
+// The owner requests an action (chosen by the adversary: adaptive requests) in some attempt and commits to it.
+// Any device, any number of times: the adversary picks the attempt, the identifier and the action.
+#ifdef UNBOUND_RID
+rule OwnerCommit:
+    [ !Key(a, k), In(<i, rid, act>) ]
+  --[ Request(a, rid, act), Committing(a, i, rid) ]->
+    [ Pending(a, i, rid, act), Out(H1(F(k, i), <a, act>)) ]
+#endif
+#ifdef not UNBOUND_RID
+rule OwnerCommit:
+    [ !Key(a, k), In(<i, rid, act>) ]
+  --[ Request(a, rid, act), Committing(a, i, rid) ]->
+    [ Pending(a, i, rid, act), Out(H1(F(k, i), <a, rid, act>)) ]
+#endif
+
+// The wallet reveals once it has seen the close. Rule D: it counts only a final close.
+rule SeeClose:
+    [ !ClosedFinal(a, i) ]
+  -->
+    [ !SeenClose(a, i) ]
+
+#ifdef EARLY_REVEAL
+// Broken: the wallet reveals while the attempt is still open.
+rule SeeOpen:
+    [ !Opened(a, i) ]
+  -->
+    [ !SeenClose(a, i) ]
+#endif
+
+#ifdef UNFINAL
+// Broken: the wallet trusts a view of the close that the adversary controls (an unfinalized block or a lying RPC).
+rule SeeClaimedClose:
+    [ In(<'closed', a, i>) ]
+  -->
+    [ !SeenClose(a, i) ]
+#endif
+
+rule OwnerReveal:
+    [ Pending(a, i, rid, act), !Key(a, k), !SeenClose(a, i) ]
+  --[ OwnerRevealed(a, i) ]->
+    [ Out(<F(k, i), rid, act>) ]
+
+/* ---------------- ledger guards ---------------- */
+
+restriction once:
+  "All x #p #q. Once(x) @ #p & Once(x) @ #q ==> #p = #q"
+
+restriction commit_before_close:
+  "All a i c #p #q. Committed(a, i, c) @ #p & Closed(a, i) @ #q ==> #p < #q"
+
+/* ---------------- lemmas ---------------- */
+
+// The honest flow completes: some uncorrupted account executes an action it requested.
+lemma executable:
+  exists-trace
+  "Ex a i rid act #t #r. Accept(a, i, rid, act) @ #t & Request(a, rid, act) @ #r & #r < #t & not (Ex #c. Corrupt(a) @ #c)"
+
+// Safety: no forgery against an uncorrupted account. An executed action carries the identifier it was requested with,
+// so the log of identifiers below cannot be sidestepped by relabelling.
+lemma no_forgery:
+  "All a i rid act #t. Accept(a, i, rid, act) @ #t ==>
+      (Ex #r. Request(a, rid, act) @ #r & #r < #t) | (Ex #c. Corrupt(a) @ #c)"
+
+// An attempt executes at most one action (so a leaked secret cannot be used twice in it).
+lemma one_action_per_attempt:
+  "All a i x y r1 r2 #p #q. Accept(a, i, r1, x) @ #p & Accept(a, i, r2, y) @ #q ==> #p = #q"
+
+// Exactly once, the safety half: an identifier executes at most once, whatever devices, crashes and retries did.
+lemma at_most_once:
+  "All a rid i j x y #p #q. Accept(a, i, rid, x) @ #p & Accept(a, j, rid, y) @ #q ==> #p = #q"
+
+// Two devices commit different requests in the same attempt: both execute, in different attempts. A collision costs
+// one of them a later attempt, never its request.
+lemma collision_both_execute:
+  exists-trace
+  "Ex a i j r1 r2 x y #c1 #c2 #p #q. Committing(a, i, r1) @ #c1 & Committing(a, i, r2) @ #c2 & not (r1 = r2)
+      & Accept(a, i, r1, x) @ #p & Accept(a, j, r2, y) @ #q & not (i = j) & not (Ex #c. Corrupt(a) @ #c)"
+
+end

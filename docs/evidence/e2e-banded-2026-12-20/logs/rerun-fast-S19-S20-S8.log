@@ -1,0 +1,16 @@
+payer funded; program 678bTbvbirVyS7wgcpARR2jkMN4B2bjoBPujw6MoVgLe ; wallet: Wallet
+PASS  S19 a Solo reveal with another program beside it is refused  ({"InstructionError":[0,{"Custom":6024}]})
+PASS  S19 a Solo reveal with a commitment beside it is refused  ({"InstructionError":[0,{"Custom":6024}]})
+PASS  S19 alone (with a priority fee) it executes
+PASS  S19 the wallet runs a Solo request end to end, without pipelining beside it  (committed>waiting>revealed>waiting>done)
+PASS  S20 the opening transaction fills the window with the owner's digests  (4 of 4 places, account gained 7000000)
+PASS  S20 a commitment made with the leaked secret finds no place  ({"InstructionError":[0,{"Custom":6006}]})
+PASS  S20 the owner's request still executes, the attacker gets nothing  (waiting>revealed>waiting>done)
+PASS  S8 burning every attempt moves the account to recovery, not to the attacker  (mode 1)
+PASS  S9 the recovery key cannot move funds  ({"InstructionError":[0,{"Custom":6013}]}; commit error none; steps committed>waiting)
+PASS  S9 and the recipient received nothing
+PASS  S8 recovery rotates to new keys
+PASS  S8 the new main key works
+
+12 passed, 0 failed
+exit 0

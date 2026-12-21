@@ -1,0 +1,37 @@
+--- a/crates/frccr-wallet/src/lib.rs	2026-12-09 13:47:28.784763891 -0500
++++ b/crates/frccr-wallet/src/lib.rs	2026-12-12 10:01:00.984078398 -0500
+@@ -56,7 +56,7 @@
+     let rec = r.track();
+     let open_at = r.u64();
+     let c_len = r.u8() as usize;
+-    if c_len > MAX_M { return None; }
++    if c_len > MAX_M || !params.validate() || mode > MODE_FROZEN { return None; } // the program never writes these
+     let all: Vec<Digest> = (0..MAX_M).map(|_| r.arr()).collect();
+     let recent: Vec<[u8; 16]> = (0..RECENT).map(|_| r.arr()).collect();
+     Some(Vault { label, params, epoch, mode, main, rec, open_at, c: all[..c_len].to_vec(), recent })
+@@ -72,12 +72,13 @@
+ pub fn project(v: &Vault, slot: u64) -> Projected {
+     let mut v = v.clone();
+     let (d, r) = (v.params.dcom as u64, v.params.drev as u64);
+-    let mut phase = if v.open_at == NONE { Phase::Idle } else if slot <= v.open_at + d { Phase::Open }
+-        else if slot <= v.open_at + d + r { Phase::Reveal } else {
++    let (close, end) = (v.open_at.saturating_add(d), v.open_at.saturating_add(d).saturating_add(r));
++    let mut phase = if v.open_at == NONE { Phase::Idle } else if slot <= close { Phase::Open }
++        else if slot <= end { Phase::Reveal } else {
+             if v.mode != MODE_FROZEN {
+                 let rec = v.mode == MODE_RECOVERY;
+                 let t = if rec { &mut v.rec } else { &mut v.main };
+-                t.j += 1;
++                t.j = t.j.saturating_add(1);
+                 let exhausted = t.j as u64 >= v.params.attempts();
+                 v.open_at = NONE;
+                 v.c.clear();
+@@ -167,7 +168,7 @@
+         if let Some((f, fslot)) = &fv {
+             let ft = if self.track == fr::TRACK_RECOVERY { f.rec } else { f.main };
+             let same = f.mode == t.v.mode && f.epoch == epoch && ft.i == i && ft.j == j;
+-            let closed = f.open_at != NONE && *fslot >= f.open_at + self.params.dcom as u64;
++            let closed = f.open_at != NONE && *fslot >= f.open_at.saturating_add(self.params.dcom as u64);
+             if same && closed && f.c.contains(&c) && t.phase == Phase::Reveal {
+                 let hd = fr::head(&cx, &s);
+                 let path = fr::path(self.tree(epoch, i), j);

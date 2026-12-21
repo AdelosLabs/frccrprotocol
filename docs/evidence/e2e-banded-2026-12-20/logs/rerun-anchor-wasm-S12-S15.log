@@ -1,0 +1,25 @@
+payer funded; program 678bTbvbirVyS7wgcpARR2jkMN4B2bjoBPujw6MoVgLe ; wallet: WasmWallet
+PASS  S12 the session key moves funds in one transaction each, within its cap
+PASS  S12 beyond its cap the session key is refused  ({"InstructionError":[0,{"Custom":6021}]})
+PASS  S12 after the hash-only key revokes it, the session key is refused  ({"InstructionError":[0,{"Custom":6019}]})
+PASS  S12 an expired session key is refused  ({"InstructionError":[0,{"Custom":6020}]})
+PASS  S13 a Falcon session key derived from the owner key is the same on every device
+PASS  S13 the Falcon session key moves funds in one transaction  (228430 CU, 2034 bytes )
+PASS  S13 a used signature cannot be replayed  ({"InstructionError":[0,{"Custom":6022}]})
+PASS  S13 an old signature under the next counter does not verify  ({"InstructionError":[0,{"Custom":6023}]})
+PASS  S13 the raw public key in place of the prepared key is refused  ({"InstructionError":[0,{"Custom":6019}]})
+PASS  S13 a prepared key one bit off the granted one is refused  ({"InstructionError":[0,{"Custom":6019}]})
+PASS  S13 a relayer cannot change the amount  ({"InstructionError":[0,{"Custom":6023}]})
+PASS  S13 the next transfer, signed for its counter, goes through
+PASS  S13 beyond its cap the Falcon session key is refused  ({"InstructionError":[0,{"Custom":6021}]})
+PASS  S13 no ed25519 signer can use a Falcon session  ({"InstructionError":[0,{"Custom":6019}]})
+PASS  S13 after the hash-only key revokes it, the Falcon session key is refused  ({"InstructionError":[0,{"Custom":6019}]})
+PASS  S13 regranting the same key does not revive old signatures (the counter never resets)  (seq 2)
+PASS  S14 two pipelined requests both execute, in four transactions instead of five  (4 transactions touched the account; second request waiting>revealed>waiting>done)
+PASS  S15 a relayer can make a reveal fail by starving it of compute  ({"InstructionError":[0,"ProgramFailedToComplete"]})
+PASS  S15 a commit placed before the reveal is refused, and takes the reveal down with it  ({"InstructionError":[0,{"Custom":6004}]})
+PASS  S15 a commit appended after the reveal opens the next window; the committed action executes exactly  (vault 0>1)
+PASS  S15 the owner's next request still executes in the window the relayer opened
+
+21 passed, 0 failed
+exit 0

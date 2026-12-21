@@ -1,0 +1,77 @@
+# The upgrader: FR-CCR upgrading itself
+
+`programs/upgrader`.
+
+## Why
+
+An FR-CCR account cannot upgrade the FR-CCR program inside its own reveal. The reveal invokes the program, and the
+loader's `Upgrade` takes the program being replaced as a writable account; Solana refuses a transaction that both
+invokes an address and marks it writable. Found on devnet on 13 December (`docs/INTEGRATE.md`). Until now the route was
+release, upgrade, protect, which leaves the authority with an ordinary key for about a minute.
+
+## How
+
+The approval and the upgrade go in separate transactions.
+
+1. **Approve** (a reveal). The FR-CCR account calls the upgrader with a buffer and the SHA-256 of its executable. The
+   reveal invokes FR-CCR and the upgrader; it never names the program account.
+2. **Execute** (a plain transaction, anyone may send it). The upgrader checks the approval, hashes the buffer again and
+   calls the loader's `Upgrade`, signing as the record. It never invokes FR-CCR.
+
+Each (program, owner) pair has its own record, at the PDA `["upgrader", program, owner]`, and the record's address is
+the upgrade authority. Anyone may create a record, and that is safe: a record made by someone else for the same
+program has another address, so the loader refuses every upgrade it signs (tested: `IncorrectAuthority`).
+
+The hash is the one `solana-verify` prints: SHA-256 of the executable with trailing zeros removed. Check a build with
+`solana-verify get-executable-hash`, and the approval binds exactly those bytes. `Approve` also requires the record to
+hold the buffer already, so no one else can write to it.
+
+Instructions: `Create`, `Approve`, `Execute`, `Cancel`, and `Handover` (the owner moves the authority of the program,
+or of a buffer the record holds, to another key). Layout and accounts are in the program's header comment.
+
+## Use
+
+```sh
+node client/cli.mjs take <PROGRAM_ID> --upgrader <UPGRADER_ID> --name team --yes        # record + SetAuthority, one reveal
+node client/cli.mjs upgrade <PROGRAM_ID> new.so --upgrader <UPGRADER_ID> --name team    # approve in a reveal, then execute
+node client/cli.mjs execute <PROGRAM_ID> --upgrader <UPGRADER_ID> --buffer <BUFFER>      # resend the execution if needed
+node client/cli.mjs give <PROGRAM_ID> --upgrader <UPGRADER_ID> --to <KEY> --name team --yes
+```
+
+## Cost (local validator, 13 December)
+
+| Step | CU |
+|---|---|
+| Approve, inside the reveal | 15,898 of the reveal's 31,554 |
+| Execute, hashing a 247,920-byte binary | 141,486 (the CLI asks for 600,000) |
+
+## Tests
+
+- `client/test/upgrader.mjs`: 21 checks with a plain-key owner. Execute before approval, approval by a stranger, a
+  buffer the record does not hold, a wrong hash, a wrong spill account, cancel, an attacker's own record for the same
+  program (the loader refuses it and the program is unchanged), a used-up approval, handover by a stranger and by the
+  owner.
+- `scripts/upgrader-test.sh`: the FR-CCR program at its real address, protected by an FR-CCR account and running the
+  Pinocchio build, is put under the upgrader, upgraded to the Anchor verifiable build (hash checked after finality),
+  and handed back out by a reveal on the upgraded program.
+
+## The upgrader's own authority
+
+The upgrader is an ordinary program, so an FR-CCR account protects it the usual way (`protect`), and upgrades it with
+one commit and reveal: the reveal invokes FR-CCR, not the upgrader. Burning its authority instead would freeze its
+code for good.
+
+## Devnet
+
+Done on devnet 13 December 2026: FR-CCR is held by the record `BgAQeWdpPqHhDRrMBu9QE3UzEjXj2KePpVjwFtyATe6` (owner `frccr-self`), the upgrader by `frccr-self`.
+
+21 December 2026: the IDL was published on devnet with program-metadata (seed `idl`, metadata account
+`FRRQQhmoRmSYCL3SNUPRPRGZSPk2XdZtMD7BKrqwzG6x`), so explorers decode FR-CCR's instructions. Writing it needs the
+program's upgrade authority, so for a few minutes the authority went out of the record and came back: `give` to the
+hub key, `program-metadata write idl`, `solana program set-upgrade-authority` to `frccr-self`, then `take`. The IDL
+read back from chain matches `idl/frccr.json` exactly. A later IDL change repeats the same four steps.
+
+`bash scripts/upgrader-devnet.sh`, once. It builds both programs verifiably (the upgrader's hash is `e07bc1c6...`,
+the same on every build), deploys the upgrader from `target/verifiable/frccr_upgrader.so`, has `frccr-self` protect it,
+and puts FR-CCR under it with `take`. Each step checks what is already done, so it can be rerun. After that, FR-CCR's
+own upgrades are `bash scripts/verified-build.sh --deploy`, and no ordinary key holds its authority at any point.

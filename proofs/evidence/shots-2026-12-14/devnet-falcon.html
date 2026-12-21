@@ -1,0 +1,20 @@
+<!doctype html><meta charset=utf-8><style>
+body{margin:0;background:#e9e7e1;font-family:ui-monospace,"JetBrains Mono",Menlo,monospace;padding:28px}
+.win{background:#15171b;border-radius:10px;box-shadow:0 8px 30px #0003;overflow:hidden;max-width:1140px}
+.bar{background:#24272d;color:#a9adb5;font-size:13px;padding:10px 14px;display:flex;gap:8px;align-items:center}
+.dot{width:11px;height:11px;border-radius:50%;background:#555a63}
+.t{margin-left:10px}
+pre{margin:0;padding:18px 20px;color:#d8dbe0;font-size:13.5px;line-height:1.5;white-space:pre-wrap;word-break:break-word}
+.p{color:#7fb4ff} .ok{color:#8fd19e} .bad{color:#f08c8c}
+</style><div class=win><div class=bar><span class=dot></span><span class=dot></span><span class=dot></span><span class=t>Falcon session on devnet, live program (14 Dec)</span></div>
+<pre><span class=p>~/frccr/client$ </span>FRCCR_RPC=&lt;helius devnet&gt; node test/devnet-falcon.mjs
+payer balance SOL 5.526602289
+register ok vault 4j9kFmw2SCaWJjXg9WKntDyxVakuNv3iJoDUMMXdm7vh
+PASS grant through the hash-only key 8 s 
+PASS a Falcon payment in one transaction 218933 CU, signature Rn8HLRYZXedoSq213SedvL62D7jUCnhGVifWdGzMeVKbPRWMJSE4beG1qa6YJDRyAV29CfnduBY1ZD1mnfkcEPL
+PASS the same signature replayed is refused {&quot;InstructionError&quot;:[0,{&quot;Custom&quot;:6022}]}
+PASS a relayer changing the amount is refused {&quot;InstructionError&quot;:[0,{&quot;Custom&quot;:6023}]}
+PASS a prepared key one bit off is refused {&quot;InstructionError&quot;:[0,{&quot;Custom&quot;:6019}]}
+PASS the next payment under its counter goes through 
+PASS beyond the cap is refused {&quot;InstructionError&quot;:[0,{&quot;Custom&quot;:6021}]}
+7 of 7 passed</pre></div>

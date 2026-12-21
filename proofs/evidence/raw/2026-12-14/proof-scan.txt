@@ -1,0 +1,25 @@
+files checked:
+15
+
+shortcut keywords (sorry, oops, axiomatization, quick_and_dirty) per file:
+Finalized_Target.thy:0
+Find_Set.thy:0
+Stopped_Target.thy:0
+next/Branch_Local.thy:0
+next/Exposure_Bridge.thy:0
+next/Exposure.thy:0
+next/Game.thy:0
+next/Key_Additive.thy:0
+next/Key_Hybrid.thy:0
+next/Key_Mult.thy:0
+next/Key_Sqrt.thy:0
+next/Lifetime.thy:0
+next/Liveness.thy:0
+next/Routing.thy:0
+next/Safety.thy:0
+
+theorems and lemmas proved:
+138
+
+lines of proof:
+5339

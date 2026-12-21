@@ -1,0 +1,29 @@
+==4198== Memcheck, a memory error detector
+==4198== Copyright (C) 2002-2022, and GNU GPL'd, by Julian Seward et al.
+==4198== Using Valgrind-3.22.0 and LibVEX; rerun with -h for copyright info
+==4198== Command: target/release/examples/ct_valgrind control
+==4198== 
+==4198== Conditional jump or move depends on uninitialised value(s)
+==4198==    at 0x11E02C: ct_valgrind::main (in /root/kani/crates/frccr-core/target/release/examples/ct_valgrind)
+==4198==    by 0x11D70A: std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()> (in /root/kani/crates/frccr-core/target/release/examples/ct_valgrind)
+==4198==    by 0x11D778: std::rt::lang_start::<()>::{closure#0} (in /root/kani/crates/frccr-core/target/release/examples/ct_valgrind)
+==4198==    by 0x1423F7: std::rt::lang_start_internal (in /root/kani/crates/frccr-core/target/release/examples/ct_valgrind)
+==4198==    by 0x11E224: main (in /root/kani/crates/frccr-core/target/release/examples/ct_valgrind)
+==4198== 
+leak 0
+==4198== 
+==4198== HEAP SUMMARY:
+==4198==     in use at exit: 548 bytes in 2 blocks
+==4198==   total heap usage: 13 allocs, 11 frees, 3,734 bytes allocated
+==4198== 
+==4198== LEAK SUMMARY:
+==4198==    definitely lost: 0 bytes in 0 blocks
+==4198==    indirectly lost: 0 bytes in 0 blocks
+==4198==      possibly lost: 0 bytes in 0 blocks
+==4198==    still reachable: 548 bytes in 2 blocks
+==4198==         suppressed: 0 bytes in 0 blocks
+==4198== Rerun with --leak-check=full to see details of leaked memory
+==4198== 
+==4198== Use --track-origins=yes to see where uninitialised values come from
+==4198== For lists of detected and suppressed errors, rerun with: -s
+==4198== ERROR SUMMARY: 1 errors from 1 contexts (suppressed: 0 from 0)

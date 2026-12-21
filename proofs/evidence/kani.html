@@ -1,0 +1,28 @@
+<!doctype html><meta charset=utf-8><style>
+body{margin:0;background:#e9e7e1;font-family:ui-monospace,"JetBrains Mono",Menlo,monospace;padding:28px}
+.win{background:#15171b;border-radius:10px;box-shadow:0 8px 30px #0003;overflow:hidden;max-width:1140px}
+.bar{background:#24272d;color:#a9adb5;font-size:13px;padding:10px 14px;display:flex;gap:8px;align-items:center}
+.dot{width:11px;height:11px;border-radius:50%;background:#555a63}
+.t{margin-left:10px}
+pre{margin:0;padding:18px 20px;color:#d8dbe0;font-size:13.5px;line-height:1.5;white-space:pre-wrap;word-break:break-word}
+.p{color:#7fb4ff} .ok{color:#8fd19e} .bad{color:#f08c8c}
+</style><div class=win><div class=bar><span class=dot></span><span class=dot></span><span class=dot></span><span class=t>Kani 0.68 / CBMC 6.11 on the FR-CCR wallet (Vultr, 4 vCPU, 16 GB)</span></div>
+<pre><span class=p>root@vultr:~# </span># harness results, filtered from kani/run.log, run3.log and run5.log (raw logs in proofs/evidence/raw)
+Checking harness proofs::project_reveal_window...
+<span class=ok>VERIFICATION:- SUCCESSFUL</span>
+Checking harness proofs::project_frozen_stays...
+<span class=ok>VERIFICATION:- SUCCESSFUL</span>
+Checking harness proofs::project_death_rules...
+<span class=ok>VERIFICATION:- SUCCESSFUL</span>
+Checking harness proofs::project_idempotent...
+<span class=ok>VERIFICATION:- SUCCESSFUL</span>
+Checking harness proofs::project_any_vault_no_panic...
+<span class=bad>Failed Checks: attempt to shift left with overflow</span>
+<span class=bad>Failed Checks: attempt to add with overflow</span>
+<span class=bad>Failed Checks: attempt to add with overflow</span>
+<span class=bad>Failed Checks: attempt to add with overflow</span>
+<span class=bad>VERIFICATION:- FAILED</span>
+Checking harness proofs::decode_short_refuses...
+<span class=ok>VERIFICATION:- SUCCESSFUL</span>
+Checking harness proofs::decode_never_panics...
+<span class=ok>VERIFICATION:- SUCCESSFUL</span></pre></div>

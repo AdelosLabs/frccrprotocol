@@ -1,0 +1,4 @@
+PASS label (owner key): |t| = 3.49 over 9010+8989 samples
+PASS Falcon signing (session key): |t| = 1.03 over 360+359 samples
+largest |t| 3.49 (threshold 4.5)
+Falcon key generation (rejection loop, not judged by t): fastest 3.7 ms, median 4.7 ms; runs by multiple of the fastest: 1.0x 97, 1.5x 67, 2.0x 25, 2.5x 6, 3.0x 2, 3.5x 1, 4.0x 1, 4.5x 1

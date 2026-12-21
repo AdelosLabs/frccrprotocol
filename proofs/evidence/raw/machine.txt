@@ -1,0 +1,6 @@
+Linux vultr 6.8.0-151-generic #151-Ubuntu SMP PREEMPT_DYNAMIC Wed Nov 11 01:28:36 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+4
+Mem:            15Gi        10Gi       5.4Gi       6.0Gi       6.3Gi       5.4Gi
+Isabelle2026
+Kani Rust Verifier 0.68.0 (cargo plugin)
+CBMC 6.11.0

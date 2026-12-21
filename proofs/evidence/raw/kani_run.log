@@ -1,0 +1,197 @@
+Kani Rust Verifier 0.68.0 (cargo plugin)
+CBMC 6.11.0
+   Compiling version_check v0.9.5
+   Compiling typenum v1.20.1
+   Compiling five8_core v1.0.0
+   Compiling keccak v0.1.6
+warning: use of an unstable feature
+ --> <crate attribute>:1:12
+  |
+1 | #![feature(register_tool)]
+  |            ^^^^^^^^^^^^^
+  |
+  = note: requested on the command line with `--force-warn unstable-features`
+
+   Compiling five8 v1.0.0
+warning: use of an unstable feature
+ --> <crate attribute>:1:12
+  |
+1 | #![feature(register_tool)]
+  |            ^^^^^^^^^^^^^
+  |
+  = note: requested on the command line with `--force-warn unstable-features`
+
+warning: use of an unstable feature
+ --> <crate attribute>:1:12
+  |
+1 | #![feature(register_tool)]
+  |            ^^^^^^^^^^^^^
+  |
+  = note: requested on the command line with `--force-warn unstable-features`
+
+   Compiling solana-hash v4.7.0
+warning: use of an unstable feature
+ --> <crate attribute>:1:12
+  |
+1 | #![feature(register_tool)]
+  |            ^^^^^^^^^^^^^
+  |
+  = note: requested on the command line with `--force-warn unstable-features`
+
+   Compiling generic-array v0.14.7
+warning: use of an unstable feature
+ --> <crate attribute>:1:12
+  |
+1 | #![feature(register_tool)]
+  |            ^^^^^^^^^^^^^
+  |
+  = note: requested on the command line with `--force-warn unstable-features`
+
+warning: use of an unstable feature
+ --> <crate attribute>:1:12
+  |
+1 | #![feature(register_tool)]
+  |            ^^^^^^^^^^^^^
+  |
+  = note: requested on the command line with `--force-warn unstable-features`
+
+   Compiling block-buffer v0.10.4
+   Compiling crypto-common v0.1.7
+warning: use of an unstable feature
+ --> <crate attribute>:1:12
+  |
+1 | #![feature(register_tool)]
+  |            ^^^^^^^^^^^^^
+  |
+  = note: requested on the command line with `--force-warn unstable-features`
+
+warning: use of an unstable feature
+ --> <crate attribute>:1:12
+  |
+1 | #![feature(register_tool)]
+  |            ^^^^^^^^^^^^^
+  |
+  = note: requested on the command line with `--force-warn unstable-features`
+
+   Compiling digest v0.10.7
+warning: use of an unstable feature
+ --> <crate attribute>:1:12
+  |
+1 | #![feature(register_tool)]
+  |            ^^^^^^^^^^^^^
+  |
+  = note: requested on the command line with `--force-warn unstable-features`
+
+   Compiling sha3 v0.10.9
+warning: use of an unstable feature
+ --> <crate attribute>:1:12
+  |
+1 | #![feature(register_tool)]
+  |            ^^^^^^^^^^^^^
+  |
+  = note: requested on the command line with `--force-warn unstable-features`
+
+   Compiling solana-keccak-hasher v3.1.0
+warning: use of an unstable feature
+ --> <crate attribute>:1:12
+  |
+1 | #![feature(register_tool)]
+  |            ^^^^^^^^^^^^^
+  |
+  = note: requested on the command line with `--force-warn unstable-features`
+
+   Compiling frccr-core v0.1.0 (/root/kani/frccr-core)
+warning: use of an unstable feature
+ --> <crate attribute>:1:12
+  |
+1 | #![feature(register_tool)]
+  |            ^^^^^^^^^^^^^
+  |
+  = note: requested on the command line with `--force-warn unstable-features`
+
+   Compiling frccr-wallet v0.1.0 (/root/kani/frccr-wallet)
+warning: use of an unstable feature
+ --> <crate attribute>:1:12
+  |
+1 | #![feature(register_tool)]
+  |            ^^^^^^^^^^^^^
+  |
+  = note: requested on the command line with `--force-warn unstable-features`
+
+   Compiling frccr-kani v0.1.0 (/root/kani/frccr-kani)
+warning: variable does not need to be mutable
+  --> src/lib.rs:69:13
+   |
+69 |         let mut v = any_vault(p);
+   |             ----^
+   |             |
+   |             help: remove this `mut`
+   |
+   = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: use of an unstable feature
+ --> <crate attribute>:1:12
+  |
+1 | #![feature(register_tool)]
+  |            ^^^^^^^^^^^^^
+  |
+  = note: requested on the command line with `--force-warn unstable-features`
+
+warning: Found the following unsupported constructs:
+             - caller_location (1)
+             - foreign function (2)
+         
+         Verification will fail if one or more of these constructs is reachable.
+         See https://model-checking.github.io/kani/rust-feature-support.html for more details.
+
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.72s
+Checking harness proofs::project_any_vault_no_panic...
+
+VERIFICATION RESULT:
+ ** 4 of 451 failed (5 unreachable)
+Failed Checks: attempt to shift left with overflow
+ File: "/root/kani/frccr-core/src/lib.rs", line 71, in frccr_core::Params::attempts
+Failed Checks: attempt to add with overflow
+ File: "/root/kani/frccr-wallet/src/lib.rs", line 75, in frccr_wallet::project
+Failed Checks: attempt to add with overflow
+ File: "/root/kani/frccr-wallet/src/lib.rs", line 76, in frccr_wallet::project
+Failed Checks: attempt to add with overflow
+ File: "/root/kani/frccr-wallet/src/lib.rs", line 80, in frccr_wallet::project
+
+VERIFICATION:- FAILED
+Verification Time: 16.142149s
+
+Checking harness proofs::project_follows_ledger_rules...
+
+CBMC failed
+VERIFICATION:- FAILED
+CBMC appears to have run out of memory. You may want to rerun your proof in an environment with additional memory or use stubbing to reduce the size of the code the verifier reasons about.
+
+Checking harness proofs::encode_decode_roundtrip...
+
+CBMC failed
+VERIFICATION:- FAILED
+CBMC appears to have run out of memory. You may want to rerun your proof in an environment with additional memory or use stubbing to reduce the size of the code the verifier reasons about.
+
+Checking harness proofs::decode_short_refuses...
+
+VERIFICATION RESULT:
+ ** 0 of 569 failed (12 unreachable)
+
+VERIFICATION:- SUCCESSFUL
+Verification Time: 0.25139233s
+
+Checking harness proofs::decode_never_panics...
+
+VERIFICATION RESULT:
+ ** 0 of 561 failed (6 unreachable)
+
+VERIFICATION:- SUCCESSFUL
+Verification Time: 5.313518s
+
+Manual Harness Summary:
+Verification failed for - proofs::project_any_vault_no_panic
+Verification failed for - proofs::project_follows_ledger_rules
+Verification failed for - proofs::encode_decode_roundtrip
+Complete - 2 successfully verified harnesses, 3 failures, 5 total.
+kani exit 1

@@ -1,0 +1,4 @@
+== ct_valgrind 20:20:58
+   clean exit 0 (want 0) ==4196== ERROR SUMMARY: 0 errors from 0 contexts (suppressed: 0 from 0)
+   control exit 1 (want 1) ==4198== ERROR SUMMARY: 1 errors from 1 contexts (suppressed: 0 from 0)
+== action_roundtrip_noop 20:21:00

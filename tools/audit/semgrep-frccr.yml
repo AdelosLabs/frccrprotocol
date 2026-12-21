@@ -1,0 +1,59 @@
+# Rules for this codebase that generic rule packs cannot know. Each names the harm it prevents.
+rules:
+  - id: provider-url-in-error
+    message: A provider URL carries an API key; never format it into an error or log line.
+    languages: [rust]
+    severity: ERROR
+    pattern-either:
+      - pattern: format!(..., $X.url, ...)
+      - pattern: format!(..., self.url, ...)
+  - id: provider-url-in-error-inline
+    message: A provider URL carries an API key; never format it into an error or log line.
+    languages: [rust]
+    severity: ERROR
+    pattern-regex: '!\("[^"]*\{url[}:]' 
+  - id: secret-in-format
+    message: An attempt secret or key must leave only inside a reveal instruction, never in a string.
+    languages: [rust]
+    severity: ERROR
+    pattern-either:
+      - pattern: format!(..., $R.secret, ...)
+      - pattern: format!(..., $W.key, ...)
+      - pattern: println!(..., $R.secret, ...)
+      - pattern: eprintln!(..., $R.secret, ...)
+  - id: debug-print-of-secret
+    message: RevealOut and keys hold secrets; do not format them, inline or as an argument.
+    languages: [rust]
+    severity: ERROR
+    patterns:
+      - pattern-regex: '!\("[^"]*(\{(r|rv|reveal|secret|key|seed)(:[^}]*)?\}|\{:\??#?\}[^"]*",\s*&?(r|rv|reveal|secret|key|seed)\b)'
+      - pattern-not-inside: |
+          mod tests { ... }
+  - id: unwrap-in-engine
+    message: The engine parses untrusted replies; use ? or an expect that names a local invariant.
+    languages: [rust]
+    severity: ERROR
+    paths:
+      include: ["**/frccr-engine/src/**"]
+    patterns:
+      - pattern: $X.unwrap()
+      - pattern-not-inside: |
+          mod tests { ... }
+  - id: expect-without-invariant
+    message: An expect in the engine must say which invariant makes it unreachable ("invariant:" or the OS source).
+    languages: [rust]
+    severity: WARNING
+    paths:
+      include: ["**/frccr-engine/src/**"]
+    patterns:
+      - pattern: $X.expect("$MSG")
+      - metavariable-regex:
+          metavariable: $MSG
+          regex: ^(?!invariant:|the operating system).*
+      - pattern-not-inside: |
+          mod tests { ... }
+  - id: preflight-on
+    message: Preflight lets one provider's simulation block a send; FR-CCR sends with skipPreflight.
+    languages: [rust]
+    severity: WARNING
+    pattern-regex: '"skipPreflight":\s*false'

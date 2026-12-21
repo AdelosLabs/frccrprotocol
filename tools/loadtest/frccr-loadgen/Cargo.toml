@@ -1,0 +1,33 @@
+[package]
+name = "frccr-loadgen"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Load generator for the FR-CCR block-capacity test (tools/loadtest/PLAN.md)"
+
+[dependencies]
+frccr-core = { path = "../../../crates/frccr-core" }
+frccr-wallet = { path = "../../../crates/frccr-wallet" }
+frccr-engine = { path = "../../../crates/frccr-engine" }
+frccr-falcon = { path = "../../../crates/frccr-falcon" }
+ed25519-dalek = "3"
+sha2 = "0.10"
+ureq = { version = "2.12", default-features = false, features = ["json"] }
+serde_json = "1"
+base64 = "0.22"
+bs58 = "0.5"
+# QUIC straight to the TPU (the --sink quic path)
+quinn = { version = "0.11", default-features = false, features = ["rustls-aws-lc-rs", "runtime-tokio"] }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std"] }
+rcgen = { version = "0.13", default-features = false, features = ["aws_lc_rs"] }
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "macros"] }
+zeroize = "1"
+
+# Its own workspace: a test tool, kept out of the protocol's lock file.
+[workspace]
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+indexing_slicing = "deny"

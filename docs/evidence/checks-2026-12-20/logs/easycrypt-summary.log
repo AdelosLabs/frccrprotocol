@@ -1,0 +1,20 @@
+EasyCrypt r2026.10 (ghcr.io/easycrypt/ec-test-box, image dd599d777ed0), no network, proofs mounted read-only.
+bash scripts/ec-check.sh   (2026-12-20)
+
+OK Attempts.ec
+OK Batch.ec
+OK Claim.ec
+OK Commit.ec
+OK Exposure.ec
+OK Head.ec
+OK Key.ec
+OK Ledger.ec
+OK Merkle.ec
+OK Multi.ec
+OK Opening.ec
+OK Protocol.ec
+OK Recovery.ec
+OK Session.ec
+
+admitted steps in proofs/ec: 0
+checked in 149 s on 4 cores

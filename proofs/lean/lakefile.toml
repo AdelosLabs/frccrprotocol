@@ -1,0 +1,5 @@
+name = "frccr"
+defaultTargets = ["Frccr"]
+
+[[lean_lib]]
+name = "Frccr"

@@ -1,0 +1,33 @@
+[package]
+name = "frccr-upgrader"
+version = "0.1.0"
+edition = "2021"
+description = "Holds a program's upgrade authority and upgrades it in two transactions: an approval its owner signs, then an execution anyone can send. Lets an FR-CCR account upgrade the FR-CCR program itself."
+license = "Apache-2.0"
+authors = ["Adelos Labs <info@adeloslabs.com>"]
+repository = "https://github.com/adeloslabs/frccrprotocol"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+solana-program-entrypoint = "=3.1.1"
+solana-msg = "=3.1.0"
+solana-account-info = "=3.2.0"
+solana-pubkey = { version = "=3.0.0", features = ["curve25519"] }
+solana-program-error = "=3.0.1"
+solana-cpi = "=3.1.0"
+solana-instruction = "=3.5.1"
+solana-sha256-hasher = "=3.1.0"
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_os, values("solana"))', 'cfg(feature, values("custom-heap", "custom-panic"))'] }
+
+[profile.release]
+overflow-checks = true
+lto = "fat"
+codegen-units = 1
+
+# standalone: not a member of the FR-CCR workspace, so the FR-CCR program's lockfile and verified build are untouched
+[workspace]

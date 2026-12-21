@@ -1,0 +1,9 @@
+Cleaned FRCCR_Banded
+Running FRCCR_Banded ...
+Finished FRCCR_Banded (0:00:47 elapsed time, 0:00:37 cpu time, factor 0.79)
+0:12:39 elapsed time, 0:00:37 cpu time, factor 0.05
+
+sorry count in Banded.thy: 0
+theorem banded_binding_band:
+theorem banded_binding_tail:
+lemma broken_twin_spine_without_band_root:

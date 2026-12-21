@@ -1,0 +1,182 @@
+//! FR-CCR upgrader: holds a program's upgrade authority and upgrades it in two transactions.
+//!
+//! Why it exists. An FR-CCR account cannot upgrade the FR-CCR program inside its own reveal: the reveal invokes the
+//! program, and the loader's `Upgrade` takes the program being replaced as a writable account, which Solana refuses
+//! for an address the same transaction invokes. Here the owner's approval and the upgrade are separate transactions.
+//! The approval (a reveal that calls `Approve`) never names the program account; the execution (`Execute`, sent by
+//! anyone) never invokes FR-CCR.
+//!
+//! One record per (program, owner), at the PDA ["upgrader", program, owner]. The record's own address is the upgrade
+//! authority. A record made by anyone else for the same program has another address, so the loader refuses every
+//! upgrade it signs: nothing here has to stop strangers from making records.
+//!
+//! What the owner approves is a buffer and the SHA-256 of its executable with trailing zeros removed: the hash
+//! `solana-verify get-buffer-hash` and `get-executable-hash` print, so the owner checks a build and approves that
+//! hash. `Approve` requires the buffer's authority to already be the record, so no one else can write to it; `Execute`
+//! hashes the buffer again anyway, so the approval binds the bytes and not only an address.
+//!
+//! Instructions (first data byte):
+//!   0 Create   payer (s,w), record (w), System.  data: program [32], owner [32], lamports u64 LE (rent)
+//!   1 Approve  owner (s), record (w), buffer.  data: hash [32], spill [32] (receives the buffer's lamports)
+//!   2 Execute  record (w), program data (w), program (w), buffer (w), spill (w), Rent, Clock, loader.  data: none
+//!   3 Cancel   owner (s), record (w).  data: none
+//!   4 Handover owner (s), record (w), target (w), new authority, loader.  data: none. Moves the authority of the
+//!              program's data account, or of a buffer the record holds, to another key (for instance back to the
+//!              owner); also clears any approval.
+//! Record: "FRCCRUPG" || program [32] || owner [32] || bump || approved u8 || buffer [32] || hash [32] || spill [32].
+
+use solana_account_info::AccountInfo;
+use solana_instruction::{AccountMeta, Instruction};
+use solana_program_error::{ProgramError, ProgramResult};
+use solana_pubkey::Pubkey;
+
+solana_program_entrypoint::entrypoint!(process);
+
+pub const LOADER: Pubkey = Pubkey::from_str_const("BPFLoaderUpgradeab1e11111111111111111111111");
+pub const SYSTEM: Pubkey = Pubkey::from_str_const("11111111111111111111111111111111");
+pub const RENT: Pubkey = Pubkey::from_str_const("SysvarRent111111111111111111111111111111111");
+pub const CLOCK: Pubkey = Pubkey::from_str_const("SysvarC1ock11111111111111111111111111111111");
+pub const MAGIC: &[u8; 8] = b"FRCCRUPG";
+pub const RECORD_LEN: usize = 170;
+const PROGRAM: core::ops::Range<usize> = 8..40;
+const OWNER: core::ops::Range<usize> = 40..72;
+const BUMP: usize = 72;
+const APPROVED: usize = 73;
+const BUFFER: core::ops::Range<usize> = 74..106;
+const HASH: core::ops::Range<usize> = 106..138;
+const SPILL: core::ops::Range<usize> = 138..170;
+/// A loader buffer: u32 tag 1 (Buffer), Option tag, authority [32], then the executable.
+const BUFFER_HEADER: usize = 37;
+
+#[derive(Debug, PartialEq, Eq)]
+#[repr(u32)]
+pub enum Err { BadData = 1, NotSigner, BadRecord, NotOwner, BufferNotHeld, NotApproved, WrongBuffer, WrongSpill, WrongProgram, HashMismatch, BadSysvar, AlreadyExists }
+impl From<Err> for ProgramError { fn from(e: Err) -> Self { ProgramError::Custom(e as u32) } }
+
+fn process(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> ProgramResult {
+    match data.first() {
+        Some(0) => create(program_id, accounts, &data[1..]),
+        Some(1) => approve(program_id, accounts, &data[1..]),
+        Some(2) if data.len() == 1 => execute(program_id, accounts),
+        Some(3) if data.len() == 1 => cancel(program_id, accounts),
+        Some(4) if data.len() == 1 => handover(program_id, accounts),
+        _ => Err(Err::BadData.into()),
+    }
+}
+
+/// The record's contents, after checking it is ours and sits at its own PDA.
+fn read(program_id: &Pubkey, record: &AccountInfo) -> Result<[u8; RECORD_LEN], ProgramError> {
+    if record.owner != program_id || !record.is_writable { return Err(Err::BadRecord.into()); }
+    let d = record.try_borrow_data()?;
+    if d.len() != RECORD_LEN || &d[..8] != MAGIC { return Err(Err::BadRecord.into()); }
+    let r: [u8; RECORD_LEN] = d[..].try_into().unwrap();
+    let pda = Pubkey::create_program_address(&[b"upgrader", &r[PROGRAM], &r[OWNER], &[r[BUMP]]], program_id)
+        .map_err(|_| Err::BadRecord)?;
+    if pda != *record.key { return Err(Err::BadRecord.into()); }
+    Ok(r)
+}
+
+fn owner_signed(r: &[u8; RECORD_LEN], owner: &AccountInfo) -> ProgramResult {
+    if !owner.is_signer { return Err(Err::NotSigner.into()); }
+    if owner.key.as_ref() != &r[OWNER] { return Err(Err::NotOwner.into()); }
+    Ok(())
+}
+
+fn create(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> ProgramResult {
+    if data.len() != 32 + 32 + 8 { return Err(Err::BadData.into()); }
+    let [payer, record, system, ..] = accounts else { return Err(ProgramError::NotEnoughAccountKeys) };
+    if !payer.is_signer { return Err(Err::NotSigner.into()); }
+    if *system.key != SYSTEM { return Err(Err::BadSysvar.into()); }
+    let (program, owner) = (&data[..32], &data[32..64]);
+    let lamports = u64::from_le_bytes(data[64..72].try_into().unwrap());
+    let (pda, bump) = Pubkey::find_program_address(&[b"upgrader", program, owner], program_id);
+    if *record.key != pda { return Err(Err::BadRecord.into()); }
+    if record.lamports() != 0 || !record.data_is_empty() { return Err(Err::AlreadyExists.into()); }
+    // SystemInstruction::CreateAccount { lamports, space, owner }
+    let mut ix = Vec::with_capacity(52);
+    ix.extend_from_slice(&0u32.to_le_bytes());
+    ix.extend_from_slice(&lamports.to_le_bytes());
+    ix.extend_from_slice(&(RECORD_LEN as u64).to_le_bytes());
+    ix.extend_from_slice(program_id.as_ref());
+    let create = Instruction { program_id: SYSTEM, accounts: vec![AccountMeta::new(*payer.key, true), AccountMeta::new(pda, true)], data: ix };
+    solana_cpi::invoke_signed(&create, &[payer.clone(), record.clone(), system.clone()], &[&[b"upgrader", program, owner, &[bump]]])?;
+    let mut d = record.try_borrow_mut_data()?;
+    d[..8].copy_from_slice(MAGIC);
+    d[PROGRAM].copy_from_slice(program);
+    d[OWNER].copy_from_slice(owner);
+    d[BUMP] = bump;
+    Ok(())
+}
+
+fn approve(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> ProgramResult {
+    if data.len() != 64 { return Err(Err::BadData.into()); }
+    let [owner, record, buffer, ..] = accounts else { return Err(ProgramError::NotEnoughAccountKeys) };
+    let r = read(program_id, record)?;
+    owner_signed(&r, owner)?;
+    {
+        // the record must already hold the buffer, so its bytes can no longer change
+        let b = buffer.try_borrow_data()?;
+        if *buffer.owner != LOADER || b.len() < BUFFER_HEADER || b[..5] != [1, 0, 0, 0, 1] || b[5..37] != *record.key.as_ref() {
+            return Err(Err::BufferNotHeld.into());
+        }
+    }
+    let mut d = record.try_borrow_mut_data()?;
+    d[APPROVED] = 1;
+    d[BUFFER].copy_from_slice(buffer.key.as_ref());
+    d[HASH].copy_from_slice(&data[..32]);
+    d[SPILL].copy_from_slice(&data[32..64]);
+    solana_msg::msg!("approved buffer {} for {}", buffer.key, Pubkey::new_from_array(r[PROGRAM].try_into().unwrap()));
+    Ok(())
+}
+
+fn execute(program_id: &Pubkey, accounts: &[AccountInfo]) -> ProgramResult {
+    let [record, program_data, program, buffer, spill, rent, clock, loader, ..] = accounts else { return Err(ProgramError::NotEnoughAccountKeys) };
+    let r = read(program_id, record)?;
+    if r[APPROVED] != 1 { return Err(Err::NotApproved.into()); }
+    if buffer.key.as_ref() != &r[BUFFER] { return Err(Err::WrongBuffer.into()); }
+    if spill.key.as_ref() != &r[SPILL] { return Err(Err::WrongSpill.into()); }
+    if program.key.as_ref() != &r[PROGRAM] { return Err(Err::WrongProgram.into()); }
+    if *rent.key != RENT || *clock.key != CLOCK || *loader.key != LOADER { return Err(Err::BadSysvar.into()); }
+    {
+        let b = buffer.try_borrow_data()?;
+        if b.len() < BUFFER_HEADER { return Err(Err::WrongBuffer.into()); }
+        let exe = &b[BUFFER_HEADER..];
+        let end = exe.iter().rposition(|&x| x != 0).map_or(0, |i| i + 1);
+        if solana_sha256_hasher::hash(&exe[..end]).to_bytes() != r[HASH] { return Err(Err::HashMismatch.into()); }
+    }
+    // the approval is used up before the loader runs; on any failure the whole transaction, this included, reverts
+    record.try_borrow_mut_data()?[APPROVED..].fill(0);
+    // UpgradeableLoaderInstruction::Upgrade; the loader checks the program data account and that the record is the
+    // authority of both the program and the buffer
+    let up = Instruction { program_id: LOADER, data: 3u32.to_le_bytes().to_vec(), accounts: vec![
+        AccountMeta::new(*program_data.key, false), AccountMeta::new(*program.key, false), AccountMeta::new(*buffer.key, false),
+        AccountMeta::new(*spill.key, false), AccountMeta::new_readonly(RENT, false), AccountMeta::new_readonly(CLOCK, false),
+        AccountMeta::new_readonly(*record.key, true)] };
+    solana_cpi::invoke_signed(&up, &[program_data.clone(), program.clone(), buffer.clone(), spill.clone(), rent.clone(), clock.clone(), record.clone(), loader.clone()],
+        &[&[b"upgrader", &r[PROGRAM], &r[OWNER], &[r[BUMP]]]])?;
+    solana_msg::msg!("upgraded {}", program.key);
+    Ok(())
+}
+
+fn cancel(program_id: &Pubkey, accounts: &[AccountInfo]) -> ProgramResult {
+    let [owner, record, ..] = accounts else { return Err(ProgramError::NotEnoughAccountKeys) };
+    let r = read(program_id, record)?;
+    owner_signed(&r, owner)?;
+    record.try_borrow_mut_data()?[APPROVED..].fill(0);
+    Ok(())
+}
+
+fn handover(program_id: &Pubkey, accounts: &[AccountInfo]) -> ProgramResult {
+    let [owner, record, target, new_authority, loader, ..] = accounts else { return Err(ProgramError::NotEnoughAccountKeys) };
+    let r = read(program_id, record)?;
+    owner_signed(&r, owner)?;
+    if *loader.key != LOADER { return Err(Err::BadSysvar.into()); }
+    record.try_borrow_mut_data()?[APPROVED..].fill(0);
+    // UpgradeableLoaderInstruction::SetAuthority; the loader refuses unless the record holds the target
+    let set = Instruction { program_id: LOADER, data: 4u32.to_le_bytes().to_vec(), accounts: vec![
+        AccountMeta::new(*target.key, false), AccountMeta::new_readonly(*record.key, true), AccountMeta::new_readonly(*new_authority.key, false)] };
+    solana_cpi::invoke_signed(&set, &[target.clone(), record.clone(), new_authority.clone(), loader.clone()],
+        &[&[b"upgrader", &r[PROGRAM], &r[OWNER], &[r[BUMP]]]])?;
+    solana_msg::msg!("handed {} to {}", target.key, new_authority.key);
+    Ok(())
+}

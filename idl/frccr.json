@@ -1,0 +1,1802 @@
+{
+  "address": "678bTbvbirVyS7wgcpARR2jkMN4B2bjoBPujw6MoVgLe",
+  "metadata": {
+    "name": "frccr",
+    "version": "0.1.0",
+    "spec": "0.1.0",
+    "description": "FR-CCR: hash-only account authorization with stateless wallets, on Solana",
+    "repository": "https://github.com/adeloslabs/frccrprotocol"
+  },
+  "instructions": [
+    {
+      "name": "commit",
+      "docs": [
+        "Post a commitment digest for the current attempt. Anyone may post; the payer pays deposit(j) into the account,",
+        "and M times that for the commitment that opens the window, so an attempt costs whoever burns it M deposits even",
+        "when the burner keeps every other commitment out."
+      ],
+      "discriminator": [
+        223,
+        140,
+        142,
+        165,
+        229,
+        208,
+        156,
+        74
+      ],
+      "accounts": [
+        {
+          "name": "vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  102,
+                  114,
+                  99,
+                  99,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.label",
+                "account": "Vault"
+              }
+            ]
+          }
+        },
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "track",
+          "type": "u8"
+        },
+        {
+          "name": "i",
+          "type": "u64"
+        },
+        {
+          "name": "j",
+          "type": "u32"
+        },
+        {
+          "name": "digest",
+          "type": {
+            "array": [
+              "u8",
+              48
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "execute_held",
+      "docs": [
+        "Execute the held action once its hold is over and nobody vetoed it. Permissionless: `action` must be the bytes",
+        "that were held, and the remaining accounts are the action's, as for a reveal."
+      ],
+      "discriminator": [
+        172,
+        162,
+        62,
+        232,
+        48,
+        18,
+        43,
+        40
+      ],
+      "accounts": [
+        {
+          "name": "vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  102,
+                  114,
+                  99,
+                  99,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.label",
+                "account": "Vault"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "action",
+          "type": "bytes"
+        }
+      ]
+    },
+    {
+      "name": "heir_claim",
+      "docs": [
+        "The heir starts the inheritance wait with the next value of the heir chain. Any action the everyday key",
+        "reveals, and any veto, cancels it."
+      ],
+      "discriminator": [
+        223,
+        21,
+        58,
+        47,
+        152,
+        244,
+        240,
+        20
+      ],
+      "accounts": [
+        {
+          "name": "vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  102,
+                  114,
+                  99,
+                  99,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.label",
+                "account": "Vault"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "x",
+          "type": {
+            "array": [
+              "u8",
+              48
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "heir_finish",
+      "docs": [
+        "Finish an heir claim whose wait is over: the balance above rent goes to the named heir and the account freezes.",
+        "Permissionless."
+      ],
+      "discriminator": [
+        144,
+        19,
+        16,
+        2,
+        188,
+        186,
+        221,
+        107
+      ],
+      "accounts": [
+        {
+          "name": "vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  102,
+                  114,
+                  99,
+                  99,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.label",
+                "account": "Vault"
+              }
+            ]
+          }
+        },
+        {
+          "name": "heir",
+          "writable": true
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "migrate",
+      "docs": [
+        "Grow a vault created before the session scheme and counter existed. Permissionless; the payer funds the rent."
+      ],
+      "discriminator": [
+        155,
+        234,
+        231,
+        146,
+        236,
+        158,
+        162,
+        30
+      ],
+      "accounts": [
+        {
+          "name": "vault",
+          "writable": true
+        },
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "poke",
+      "docs": [
+        "Apply any due death (attempt timeout) without doing anything else. Permissionless; wallets never need it."
+      ],
+      "discriminator": [
+        46,
+        24,
+        16,
+        107,
+        212,
+        9,
+        17,
+        5
+      ],
+      "accounts": [
+        {
+          "name": "vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  102,
+                  114,
+                  99,
+                  99,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.label",
+                "account": "Vault"
+              }
+            ]
+          }
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "recovery_claim",
+      "docs": [
+        "Start a recovery claim while the main track is live: the recovery key reveals the credential of its current",
+        "attempt (i, j) directly, with no commitment, because the only thing it can do is start this timer, so a copy of",
+        "the secret taken from the mempool can only submit the same claim. The attempt is retired at once, so that",
+        "credential is never current again; the rotation later uses the next one. One claim at a time, and the last",
+        "attempt of the cell is kept for that rotation."
+      ],
+      "discriminator": [
+        200,
+        48,
+        126,
+        180,
+        3,
+        209,
+        157,
+        158
+      ],
+      "accounts": [
+        {
+          "name": "vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  102,
+                  114,
+                  99,
+                  99,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.label",
+                "account": "Vault"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "i",
+          "type": "u64"
+        },
+        {
+          "name": "j",
+          "type": "u32"
+        },
+        {
+          "name": "secret",
+          "type": {
+            "array": [
+              "u8",
+              48
+            ]
+          }
+        },
+        {
+          "name": "head",
+          "type": {
+            "array": [
+              "u8",
+              48
+            ]
+          }
+        },
+        {
+          "name": "path",
+          "type": {
+            "vec": {
+              "array": [
+                "u8",
+                48
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "recovery_finish",
+      "docs": [
+        "Finish a recovery claim whose wait is over: the account moves to its recovery track, where only the recovery",
+        "key acts and its only action is to set new keys. Permissionless. Any open main-track attempt is dropped (its",
+        "deposits stay in the account) and the session ends, since the everyday key that granted it is presumed lost."
+      ],
+      "discriminator": [
+        187,
+        240,
+        250,
+        111,
+        19,
+        120,
+        123,
+        5
+      ],
+      "accounts": [
+        {
+          "name": "vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  102,
+                  114,
+                  99,
+                  99,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.label",
+                "account": "Vault"
+              }
+            ]
+          }
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "register",
+      "docs": [
+        "Create an account. Anyone may pay; the label is unpredictable before this call (it comes from the owner's key)."
+      ],
+      "discriminator": [
+        211,
+        124,
+        67,
+        15,
+        211,
+        194,
+        178,
+        240
+      ],
+      "accounts": [
+        {
+          "name": "vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  102,
+                  114,
+                  99,
+                  99,
+                  114
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "label"
+              }
+            ]
+          }
+        },
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "label",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        },
+        {
+          "name": "params",
+          "type": {
+            "defined": {
+              "name": "ParamsData"
+            }
+          }
+        },
+        {
+          "name": "main_root",
+          "type": {
+            "array": [
+              "u8",
+              48
+            ]
+          }
+        },
+        {
+          "name": "rec_root",
+          "type": {
+            "array": [
+              "u8",
+              48
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "reveal",
+      "docs": [
+        "Open an eligible digest with the attempt's credential and execute the committed action, or, when the account's",
+        "policy says it is outside the policy, hold it (docs/GUARD.md): the cell is consumed either way.",
+        "`n_vote`: the first `n_vote` remaining accounts are vote accounts used as a finality witness (the finality",
+        "guard); the rest belong to the action. A held action uses none of them."
+      ],
+      "discriminator": [
+        9,
+        35,
+        59,
+        190,
+        167,
+        249,
+        76,
+        115
+      ],
+      "accounts": [
+        {
+          "name": "vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  102,
+                  114,
+                  99,
+                  99,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.label",
+                "account": "Vault"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "track",
+          "type": "u8"
+        },
+        {
+          "name": "i",
+          "type": "u64"
+        },
+        {
+          "name": "j",
+          "type": "u32"
+        },
+        {
+          "name": "secret",
+          "type": {
+            "array": [
+              "u8",
+              48
+            ]
+          }
+        },
+        {
+          "name": "head",
+          "type": {
+            "array": [
+              "u8",
+              48
+            ]
+          }
+        },
+        {
+          "name": "path",
+          "type": {
+            "vec": {
+              "array": [
+                "u8",
+                48
+              ]
+            }
+          }
+        },
+        {
+          "name": "action",
+          "type": "bytes"
+        },
+        {
+          "name": "n_vote",
+          "type": "u8"
+        }
+      ]
+    },
+    {
+      "name": "session_transfer",
+      "docs": [
+        "Fast path: the current session key moves lamports in one transaction, within its cap and before it expires."
+      ],
+      "discriminator": [
+        130,
+        78,
+        36,
+        239,
+        227,
+        15,
+        9,
+        110
+      ],
+      "accounts": [
+        {
+          "name": "vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  102,
+                  114,
+                  99,
+                  99,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.label",
+                "account": "Vault"
+              }
+            ]
+          }
+        },
+        {
+          "name": "session",
+          "signer": true
+        },
+        {
+          "name": "to",
+          "writable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "lamports",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "session_transfer_falcon",
+      "docs": [
+        "Fast path with a Falcon-512 session key: no transaction signature from the key, which cannot sign Solana",
+        "transactions; instead `sig` signs the canonical message for (vault, epoch, seq, to, lamports). Any relayer may submit.",
+        "`prepared` is the key in prepared form (crates/frccr-fnvrfy `prepare`), checked against the granted hash."
+      ],
+      "discriminator": [
+        23,
+        150,
+        219,
+        85,
+        120,
+        126,
+        54,
+        188
+      ],
+      "accounts": [
+        {
+          "name": "vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  102,
+                  114,
+                  99,
+                  99,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.label",
+                "account": "Vault"
+              }
+            ]
+          }
+        },
+        {
+          "name": "to",
+          "writable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "lamports",
+          "type": "u64"
+        },
+        {
+          "name": "seq",
+          "type": "u64"
+        },
+        {
+          "name": "prepared",
+          "type": "bytes"
+        },
+        {
+          "name": "sig",
+          "type": "bytes"
+        }
+      ]
+    },
+    {
+      "name": "session_transfer_wots",
+      "docs": [
+        "Fast path with a Winternitz session (hash-only): `sig` is a one-time signature by leaf `seq - base` of the",
+        "granted tree over (program, label, epoch, seq, to, lamports), and `path` proves the leaf under the granted root.",
+        "The counter moves on with every payment, so a leaf signs at most one executed payment. Any relayer may submit."
+      ],
+      "discriminator": [
+        218,
+        95,
+        58,
+        187,
+        22,
+        0,
+        197,
+        200
+      ],
+      "accounts": [
+        {
+          "name": "vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  102,
+                  114,
+                  99,
+                  99,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.label",
+                "account": "Vault"
+              }
+            ]
+          }
+        },
+        {
+          "name": "to",
+          "writable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "lamports",
+          "type": "u64"
+        },
+        {
+          "name": "seq",
+          "type": "u64"
+        },
+        {
+          "name": "sig",
+          "type": "bytes"
+        },
+        {
+          "name": "path",
+          "type": "bytes"
+        }
+      ]
+    },
+    {
+      "name": "veto",
+      "docs": [
+        "Veto with a key: a bare reveal of the current attempt's credential on the main track, a device track or the",
+        "recovery track, with one fixed effect, like the recovery claim, so a copy taken from the mempool can only veto",
+        "again. The attempt is retired (its window, if open, is closed and its deposits stay), so the credential is never",
+        "current again. Any veto cancels the held action and any heir claim; the recovery key's also locks the account",
+        "until the recovery track rotates. The last attempt of a cell is kept for a reveal."
+      ],
+      "discriminator": [
+        190,
+        152,
+        69,
+        226,
+        61,
+        150,
+        107,
+        215
+      ],
+      "accounts": [
+        {
+          "name": "vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  102,
+                  114,
+                  99,
+                  99,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.label",
+                "account": "Vault"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "track",
+          "type": "u8"
+        },
+        {
+          "name": "i",
+          "type": "u64"
+        },
+        {
+          "name": "j",
+          "type": "u32"
+        },
+        {
+          "name": "secret",
+          "type": {
+            "array": [
+              "u8",
+              48
+            ]
+          }
+        },
+        {
+          "name": "head",
+          "type": {
+            "array": [
+              "u8",
+              48
+            ]
+          }
+        },
+        {
+          "name": "path",
+          "type": {
+            "vec": {
+              "array": [
+                "u8",
+                48
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "veto_chain",
+      "docs": [
+        "Veto with a hash chain: `who` 0 or 1 is a guardian, who pays the account its veto deposit; 2 is the duress",
+        "code, which also locks the account. `x` is the chain's next value (H(x) is the stored tip)."
+      ],
+      "discriminator": [
+        25,
+        253,
+        136,
+        251,
+        14,
+        97,
+        234,
+        144
+      ],
+      "accounts": [
+        {
+          "name": "vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  102,
+                  114,
+                  99,
+                  99,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.label",
+                "account": "Vault"
+              }
+            ]
+          }
+        },
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "who",
+          "type": "u8"
+        },
+        {
+          "name": "x",
+          "type": {
+            "array": [
+              "u8",
+              48
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "accounts": [
+    {
+      "name": "Vault",
+      "discriminator": [
+        211,
+        8,
+        232,
+        43,
+        2,
+        152,
+        117,
+        119
+      ]
+    }
+  ],
+  "events": [
+    {
+      "name": "Authorized",
+      "discriminator": [
+        118,
+        46,
+        103,
+        253,
+        101,
+        118,
+        6,
+        128
+      ]
+    },
+    {
+      "name": "HeirCancelled",
+      "discriminator": [
+        225,
+        185,
+        77,
+        12,
+        85,
+        119,
+        136,
+        49
+      ]
+    },
+    {
+      "name": "HeirClaimed",
+      "discriminator": [
+        109,
+        78,
+        43,
+        143,
+        178,
+        127,
+        248,
+        131
+      ]
+    },
+    {
+      "name": "HeirPaid",
+      "discriminator": [
+        150,
+        13,
+        212,
+        26,
+        38,
+        254,
+        1,
+        9
+      ]
+    },
+    {
+      "name": "Held",
+      "discriminator": [
+        46,
+        8,
+        96,
+        23,
+        131,
+        53,
+        182,
+        98
+      ]
+    },
+    {
+      "name": "HeldExecuted",
+      "discriminator": [
+        241,
+        140,
+        251,
+        90,
+        149,
+        97,
+        177,
+        149
+      ]
+    },
+    {
+      "name": "RecoveryCancelled",
+      "discriminator": [
+        191,
+        25,
+        236,
+        86,
+        25,
+        77,
+        117,
+        96
+      ]
+    },
+    {
+      "name": "RecoveryClaimed",
+      "discriminator": [
+        29,
+        59,
+        99,
+        47,
+        106,
+        248,
+        125,
+        116
+      ]
+    },
+    {
+      "name": "RecoveryFinished",
+      "discriminator": [
+        70,
+        122,
+        15,
+        220,
+        36,
+        5,
+        171,
+        252
+      ]
+    },
+    {
+      "name": "Vetoed",
+      "discriminator": [
+        68,
+        12,
+        174,
+        48,
+        226,
+        126,
+        86,
+        56
+      ]
+    }
+  ],
+  "errors": [
+    {
+      "code": 6000,
+      "name": "BadParams",
+      "msg": "parameters out of range"
+    },
+    {
+      "code": 6001,
+      "name": "Frozen",
+      "msg": "account is frozen"
+    },
+    {
+      "code": 6002,
+      "name": "WrongTrack",
+      "msg": "not the current track"
+    },
+    {
+      "code": 6003,
+      "name": "NotCurrent",
+      "msg": "not the current cell and attempt"
+    },
+    {
+      "code": 6004,
+      "name": "WindowClosed",
+      "msg": "the window for this attempt has closed"
+    },
+    {
+      "code": 6005,
+      "name": "Duplicate",
+      "msg": "this digest is already eligible"
+    },
+    {
+      "code": 6006,
+      "name": "WindowFull",
+      "msg": "the window is full"
+    },
+    {
+      "code": 6007,
+      "name": "NotRevealPhase",
+      "msg": "not in the reveal phase"
+    },
+    {
+      "code": 6008,
+      "name": "BadPath",
+      "msg": "the Merkle path has the wrong length"
+    },
+    {
+      "code": 6009,
+      "name": "BadCredential",
+      "msg": "credential does not match this attempt"
+    },
+    {
+      "code": 6010,
+      "name": "NotCommitted",
+      "msg": "no eligible digest opens to this action"
+    },
+    {
+      "code": 6011,
+      "name": "BadAction",
+      "msg": "malformed or non-canonical action"
+    },
+    {
+      "code": 6012,
+      "name": "DuplicateRequest",
+      "msg": "request already executed"
+    },
+    {
+      "code": 6013,
+      "name": "RecoveryOnlyRotates",
+      "msg": "the recovery track may only rotate roots"
+    },
+    {
+      "code": 6014,
+      "name": "AccountsMismatch",
+      "msg": "accounts do not match the committed action"
+    },
+    {
+      "code": 6015,
+      "name": "Insufficient",
+      "msg": "the account cannot pay that and stay rent-exempt"
+    },
+    {
+      "code": 6016,
+      "name": "NoReentry",
+      "msg": "an action may not call this program"
+    },
+    {
+      "code": 6017,
+      "name": "NotAVoteAccount",
+      "msg": "a finality witness is not a vote account"
+    },
+    {
+      "code": 6018,
+      "name": "FinalityNotProven",
+      "msg": "the close of this attempt is not yet provably final"
+    },
+    {
+      "code": 6019,
+      "name": "NoSession",
+      "msg": "no session key, or not this one"
+    },
+    {
+      "code": 6020,
+      "name": "SessionExpired",
+      "msg": "the session has expired"
+    },
+    {
+      "code": 6021,
+      "name": "SessionCap",
+      "msg": "the session's budget is spent"
+    },
+    {
+      "code": 6022,
+      "name": "SessionReplay",
+      "msg": "this session signature was already used, or is for a later transfer"
+    },
+    {
+      "code": 6023,
+      "name": "BadSessionSignature",
+      "msg": "the Falcon session signature does not verify"
+    },
+    {
+      "code": 6024,
+      "name": "NotAlone",
+      "msg": "this action must be alone in its transaction, and the last account must be the instructions sysvar"
+    },
+    {
+      "code": 6025,
+      "name": "ClaimPending",
+      "msg": "a recovery claim is already pending"
+    },
+    {
+      "code": 6026,
+      "name": "NoClaim",
+      "msg": "no recovery claim is pending"
+    },
+    {
+      "code": 6027,
+      "name": "ClaimNotDue",
+      "msg": "the recovery claim's wait is not over"
+    },
+    {
+      "code": 6028,
+      "name": "RecoveryExhausted",
+      "msg": "the recovery key has no attempt to spare for a claim; rotate instead"
+    },
+    {
+      "code": 6029,
+      "name": "HoldBusy",
+      "msg": "an action is already held; it must execute or be vetoed first"
+    },
+    {
+      "code": 6030,
+      "name": "NotHeld",
+      "msg": "nothing is held, or these are not the held action's bytes"
+    },
+    {
+      "code": 6031,
+      "name": "NotMature",
+      "msg": "the held action's hold is not over"
+    },
+    {
+      "code": 6032,
+      "name": "Locked",
+      "msg": "the account is locked until the recovery key sets new keys"
+    },
+    {
+      "code": 6033,
+      "name": "BadChain",
+      "msg": "this value does not open the chain, or the chain is not set"
+    },
+    {
+      "code": 6034,
+      "name": "NoHeir",
+      "msg": "no heir is named, or no claim is pending"
+    },
+    {
+      "code": 6035,
+      "name": "HeirNotDue",
+      "msg": "the heir's wait is not over"
+    },
+    {
+      "code": 6036,
+      "name": "OutcomeOutOfBounds",
+      "msg": "a balance changed outside the range the action committed to"
+    },
+    {
+      "code": 6037,
+      "name": "NoAttemptToSpare",
+      "msg": "this key has no attempt to spare for a veto"
+    }
+  ],
+  "types": [
+    {
+      "name": "Authorized",
+      "docs": [
+        "Receipt for indexers and cross-chain relays: which account authorized which action, at which cell and attempt."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "label",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "epoch",
+            "type": "u32"
+          },
+          {
+            "name": "track",
+            "type": "u8"
+          },
+          {
+            "name": "i",
+            "type": "u64"
+          },
+          {
+            "name": "j",
+            "type": "u32"
+          },
+          {
+            "name": "action_digest",
+            "type": {
+              "array": [
+                "u8",
+                48
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "HeirCancelled",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "label",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "slot",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "HeirClaimed",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "label",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "slot",
+            "type": "u64"
+          },
+          {
+            "name": "due",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "HeirPaid",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "label",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "to",
+            "type": "pubkey"
+          },
+          {
+            "name": "lamports",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Held",
+      "docs": [
+        "An action outside the policy was revealed and is held until `mature`; any veto before then cancels it."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "label",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "digest",
+            "type": {
+              "array": [
+                "u8",
+                48
+              ]
+            }
+          },
+          {
+            "name": "mature",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "HeldExecuted",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "label",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "digest",
+            "type": {
+              "array": [
+                "u8",
+                48
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "ParamsData",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "cluster",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "a_log2",
+            "type": "u8"
+          },
+          {
+            "name": "m",
+            "type": "u8"
+          },
+          {
+            "name": "dcom",
+            "type": "u32"
+          },
+          {
+            "name": "drev",
+            "type": "u32"
+          },
+          {
+            "name": "d0",
+            "type": "u64"
+          },
+          {
+            "name": "g",
+            "type": "u32"
+          },
+          {
+            "name": "cap",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "RecoveryCancelled",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "label",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "slot",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "RecoveryClaimed",
+      "docs": [
+        "A recovery claim started; it can finish at slot `due` unless the everyday key acts first. Wallets watch for this."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "label",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "slot",
+            "type": "u64"
+          },
+          {
+            "name": "due",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "RecoveryFinished",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "label",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "slot",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Session",
+      "docs": [
+        "The current session key, if any. `scheme` says how `key` is checked (ed25519 signer, or the hash of a Falcon-512",
+        "key). `seq` counts Falcon session transfers over the vault's whole life and is never reset, so no signature replays."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "key",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "expires_slot",
+            "type": "u64"
+          },
+          {
+            "name": "cap",
+            "type": "u64"
+          },
+          {
+            "name": "spent",
+            "type": "u64"
+          },
+          {
+            "name": "scheme",
+            "type": "u8"
+          },
+          {
+            "name": "seq",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Track",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "i",
+            "type": "u64"
+          },
+          {
+            "name": "j",
+            "type": "u32"
+          },
+          {
+            "name": "root",
+            "type": {
+              "array": [
+                "u8",
+                48
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "Vault",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "label",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          },
+          {
+            "name": "params",
+            "type": {
+              "defined": {
+                "name": "ParamsData"
+              }
+            }
+          },
+          {
+            "name": "epoch",
+            "type": "u32"
+          },
+          {
+            "name": "mode",
+            "type": "u8"
+          },
+          {
+            "name": "main",
+            "type": {
+              "defined": {
+                "name": "Track"
+              }
+            }
+          },
+          {
+            "name": "rec",
+            "type": {
+              "defined": {
+                "name": "Track"
+              }
+            }
+          },
+          {
+            "name": "open_at",
+            "type": "u64"
+          },
+          {
+            "name": "c_len",
+            "type": "u8"
+          },
+          {
+            "name": "c",
+            "type": {
+              "array": [
+                {
+                  "array": [
+                    "u8",
+                    48
+                  ]
+                },
+                8
+              ]
+            }
+          },
+          {
+            "name": "recent",
+            "type": {
+              "array": [
+                {
+                  "array": [
+                    "u8",
+                    16
+                  ]
+                },
+                32
+              ]
+            }
+          },
+          {
+            "name": "recent_pos",
+            "type": "u8"
+          },
+          {
+            "name": "session",
+            "type": {
+              "defined": {
+                "name": "Session"
+              }
+            }
+          },
+          {
+            "name": "claim_at",
+            "docs": [
+              "The slot a pending recovery claim started, or 0 for none (a vault grown by `migrate` reads 0, so it has none)."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "guard",
+            "docs": [
+              "The guard (docs/GUARD.md), read and written only through `frccr_core::guard`. All zero: no policy, nothing set."
+            ],
+            "type": {
+              "array": [
+                "u8",
+                765
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "Vetoed",
+      "docs": [
+        "`who`: the track of a key veto (0 main, 1 recovery, 2 to 5 a device), 16 or 17 a guardian, 18 the duress code."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "label",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "who",
+            "type": "u8"
+          },
+          {
+            "name": "slot",
+            "type": "u64"
+          }
+        ]
+      }
+    }
+  ]
+}

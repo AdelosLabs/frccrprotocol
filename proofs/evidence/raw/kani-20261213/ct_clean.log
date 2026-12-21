@@ -1,0 +1,21 @@
+==4196== Memcheck, a memory error detector
+==4196== Copyright (C) 2002-2022, and GNU GPL'd, by Julian Seward et al.
+==4196== Using Valgrind-3.22.0 and LibVEX; rerun with -h for copyright info
+==4196== Command: target/release/examples/ct_valgrind clean
+==4196== 
+ran label, seed_keys, secret, head, commitment: 192 public bytes, first d0
+==4196== 
+==4196== HEAP SUMMARY:
+==4196==     in use at exit: 548 bytes in 2 blocks
+==4196==   total heap usage: 28 allocs, 26 frees, 5,262 bytes allocated
+==4196== 
+==4196== LEAK SUMMARY:
+==4196==    definitely lost: 0 bytes in 0 blocks
+==4196==    indirectly lost: 0 bytes in 0 blocks
+==4196==      possibly lost: 0 bytes in 0 blocks
+==4196==    still reachable: 548 bytes in 2 blocks
+==4196==         suppressed: 0 bytes in 0 blocks
+==4196== Rerun with --leak-check=full to see details of leaked memory
+==4196== 
+==4196== For lists of detected and suppressed errors, rerun with: -s
+==4196== ERROR SUMMARY: 0 errors from 0 contexts (suppressed: 0 from 0)

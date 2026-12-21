@@ -1,0 +1,6 @@
+commit 9184c3e
+Kani Rust Verifier 0.68.0 (cargo plugin)
+CBMC 6.11.0
+4
+               total        used        free      shared  buff/cache   available
+Mem:              15          15           0           0           0           0

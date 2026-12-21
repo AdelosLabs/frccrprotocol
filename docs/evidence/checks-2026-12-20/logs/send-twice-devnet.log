@@ -1,0 +1,1 @@
+PASS  the same payment sent twice is two transactions (different signatures, recipient holds 2000000)

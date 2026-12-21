@@ -1,0 +1,14 @@
+[package]
+name = "frccr-wallet"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "FR-CCR stateless wallet: the decision logic (Rules D and D2) with no I/O, for native and WebAssembly hosts"
+license = "Apache-2.0"
+authors = ["Adelos Labs <info@adeloslabs.com>"]
+repository = "https://github.com/adeloslabs/frccrprotocol"
+
+[dependencies]
+frccr-core = { path = "../frccr-core" }
+zeroize = { version = "1.8", default-features = false, features = ["alloc"] }
+bs58 = "0.5"

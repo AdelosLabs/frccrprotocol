@@ -1,0 +1,24 @@
+// one hash-only action on devnet with today's client (64-byte keys) against the deployed program; throwaway account
+import fs from 'node:fs'; import os from 'node:os';
+import { createSolanaRpc, createKeyPairSignerFromBytes } from '@solana/kit';
+import { sha256 } from '@noble/hashes/sha2';
+import { randomBytes } from 'node:crypto';
+const C = os.homedir() + '/frccr/client/';
+const F = await import(C + 'frccr.mjs'); const { send } = await import(C + 'wallet.mjs');
+const { loadCore, WasmWallet } = await import(C + 'wasm-wallet.mjs'); const { getTransferSolInstruction } = await import(C + 'test/system.mjs');
+await loadCore();
+const RPC = process.env.FRCCR_RPC, rpc = createSolanaRpc(RPC);
+const payer = await createKeyPairSignerFromBytes(Uint8Array.from(JSON.parse(fs.readFileSync(os.homedir() + '/.config/solana/id.json', 'utf8'))));
+console.log('payer balance SOL', Number((await rpc.getBalance(payer.address).send()).value) / 1e9);
+const params = { a_log2: 16, m: 8, dcom: 4, drev: 150, d0: 1_000_000, g: 256, cap: 10, cluster: sha256(new TextEncoder().encode('solana-devnet')) };
+const key = new Uint8Array(randomBytes(64)), rk = new Uint8Array(randomBytes(64));
+const w = new WasmWallet({ key, params, rpc: RPC, payer, txVersion: 1 });
+const rec = new WasmWallet({ key: rk, labelKey: key, track: F.TRACK_RECOVERY, params, rpc: RPC, payer });
+const vault = await w.vault();
+const r = await send(rpc, payer, [F.ixRegister(vault, payer, w.lbl, params, w.root(0, 0), rec.root(0, 0)), getTransferSolInstruction({ source: payer, destination: vault, amount: 20_000_000n })]);
+console.log('register', r.ok ? 'ok' : r.err, 'vault', vault);
+const to = payer.address;
+const t0 = Date.now();
+const x = await w.run({ requestId: new Uint8Array(randomBytes(16)), kind: { type: 'transfer', to: F.addrBytes(to), toAddress: to, lamports: 10_000_000n } });
+console.log('hash-only transfer', x.done ? 'FINAL' : 'NOT DONE', ((Date.now() - t0) / 1000).toFixed(0) + ' s', x.log.join('>'), w.lastRevealErr || '');
+process.exit(x.done ? 0 : 1);

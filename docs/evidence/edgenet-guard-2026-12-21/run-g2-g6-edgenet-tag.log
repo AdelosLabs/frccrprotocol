@@ -1,0 +1,14 @@
+payer funded; program 678bTbvbirVyS7wgcpARR2jkMN4B2bjoBPujw6MoVgLe
+PASS  G2a the main key vetoes the held action and retires its attempt
+PASS  G2b a vetoed action never executes
+PASS  G2c the owner carries on after a veto
+PASS  G3a the recovery key vetoes and locks
+PASS  G3b while locked even a small transfer is held
+PASS  G3c and a held action cannot mature while locked
+PASS  G4a guardians, duress and policy set in one batch
+PASS  G4b a guardian vetoes, and pays the account the veto deposit
+PASS  G4c the same chain value never vetoes twice
+PASS  G4d the next value down the chain does
+PASS  G5 the duress code vetoes and locks
+PASS  G6a an heir must wait at least as long as a recovery claim  (6011)
+FAIL  G6b the heir starts the wait  ({"InstructionError":[0,{"Custom":6002}]})

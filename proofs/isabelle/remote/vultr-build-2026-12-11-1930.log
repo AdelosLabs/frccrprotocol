@@ -1,0 +1,843 @@
+Started at Fri Dec 11 20:17:31 GMT 2026 (polyml-5.9.2_x86_64_32-linux on vultr)
+ISABELLE_TOOL_JAVA_OPTIONS="-Djava.awt.headless=true -Xms512m -Xmx6g -Xss16m"
+ISABELLE_BUILD_OPTIONS=""
+
+ML_PLATFORM="x86_64_32-linux"
+ML_HOME="/root/build/Isabelle2026/contrib/polyml-5.9.2-6/x86_64_32-linux"
+ML_SYSTEM="polyml-5.9.2"
+ML_OPTIONS="--minheap 500 --enablegcsharing"
+
+Session Pure/Pure
+Session FOL/FOL
+Session Pure/Pure-Examples
+Session Pure/Pure-ex
+Session Misc/Tools
+Session HOL/HOL (main)
+Session AFP/Cauchy
+Session AFP/Sqrt_Babylonian
+Session HOL/HOL-Cardinals (timing)
+Session HOL/HOL-Library (main timing)
+Session AFP/Binomial-Heaps
+Session AFP/Finger-Trees
+Session HOL/HOL-Combinatorics (main timing)
+Session HOL/HOL-Computational_Algebra (main timing)
+Session HOL/HOL-Examples
+Session HOL/HOL-Number_Theory (main timing)
+Session HOL/HOL-Algebra (main timing)
+Session HOL/HOL-Decision_Procs (timing)
+Session AFP/VectorSpace
+Session AFP/Polynomial_Interpolation
+Session AFP/Sturm_Sequences
+Session HOL/HOL-Imperative_HOL (timing)
+Session HOL/HOL-ex (timing)
+Session AFP/Pell
+Session HOL/HOL-Real_Asymp
+Session HOL/HOL-Analysis (main timing)
+Session HOL/HOL-Eisbach
+Session AFP/Automatic_Refinement
+Session AFP/Refine_Monadic
+Session HOL/HOL-Probability (main timing)
+Session AFP/Probabilistic_Prime_Tests
+Session AFP/Rank_Nullity_Theorem
+Session AFP/Gauss_Jordan
+Session AFP/Triangle
+Session HOL/HOL-Types_To_Sets
+Session AFP/Banach_Steinhaus
+Session AFP/List-Index
+Session AFP/Partial_Function_MR
+Session AFP/Regular-Sets
+Session AFP/Abstract-Rewriting
+Session AFP/Matrix
+Session AFP/Trie
+Session AFP/Word_Lib
+Session AFP/Native_Word
+Session AFP/Collections
+Session AFP/Deriving
+Session AFP/Containers
+Session AFP/Show
+Session AFP/Affine_Arithmetic
+Session AFP/Ordinary_Differential_Equations
+Session AFP/Polynomial_Factorization
+Session AFP/Jordan_Normal_Form
+Session AFP/Real_Impl
+Session AFP/Mersenne_Primes
+Session AFP/With_Type
+Session AFP/Wlog
+Session AFP/Complex_Bounded_Operators
+Session AFP/Hilbert_Space_Tensor_Product
+Session AFP/Registers
+Session AFP/Compressed_Oracles
+Session Unsorted/FRCCR_QROM
+Building HOL-Analysis ...
+HOL-Analysis: theory HOL-Analysis.Metric_Arith
+HOL-Analysis: theory HOL-Analysis.Operator_Norm
+HOL-Analysis: theory HOL-Analysis.L2_Norm
+HOL-Analysis: theory HOL-Analysis.Inner_Product
+HOL-Analysis: theory HOL-Analysis.Poly_Roots
+HOL-Analysis: theory HOL-Combinatorics.Transposition
+HOL-Analysis: theory HOL-Library.BNF_Corec
+HOL-Analysis: theory HOL-Library.Cancellation
+HOL-Analysis: theory HOL-Library.Complex_Order
+HOL-Analysis: theory HOL-Library.Discrete_Functions
+HOL-Analysis: theory HOL-Library.Multiset
+HOL-Analysis: theory HOL-Library.Fun_Lexorder
+HOL-Analysis: theory HOL-Library.FuncSet
+HOL-Analysis: theory HOL-Library.Groups_Big_Fun
+HOL-Analysis: theory HOL-Library.Infinite_Set
+HOL-Analysis: theory HOL-Library.Disjoint_Sets
+HOL-Analysis: theory HOL-Library.Landau_Symbols
+HOL-Analysis: theory HOL-Library.Indicator_Function
+HOL-Analysis: theory HOL-Library.Liminf_Limsup
+HOL-Analysis: theory HOL-Library.More_List
+HOL-Analysis: theory HOL-Library.Poly_Mapping
+HOL-Analysis: theory HOL-Library.Nat_Bijection
+HOL-Analysis: theory HOL-Library.Nonpos_Ints
+HOL-Analysis: theory HOL-Library.Periodic_Fun
+HOL-Analysis: theory HOL-Library.Old_Datatype
+HOL-Analysis: theory HOL-Library.Phantom_Type
+HOL-Analysis: theory HOL-Library.Product_Plus
+HOL-Analysis: theory HOL-Analysis.Product_Vector
+HOL-Analysis: theory HOL-Library.Countable
+HOL-Analysis: theory HOL-Library.Cardinality
+HOL-Analysis: theory HOL-Computational_Algebra.Factorial_Ring
+HOL-Analysis: theory HOL-Library.Countable_Set
+HOL-Analysis: theory HOL-Combinatorics.Permutations
+HOL-Analysis: theory HOL-Analysis.Continuum_Not_Denumerable
+HOL-Analysis: theory HOL-Library.Countable_Complete_Lattices
+HOL-Analysis: theory HOL-Library.Equipollence
+HOL-Analysis: theory HOL-Library.Set_Idioms
+HOL-Analysis: theory HOL-Library.Numeral_Type
+HOL-Analysis: theory HOL-Analysis.Abstract_Topology
+HOL-Analysis: theory HOL-Analysis.Elementary_Topology
+HOL-Analysis: theory HOL-Library.Order_Continuity
+HOL-Analysis: theory HOL-Library.Extended_Nat
+HOL-Analysis: theory HOL-Analysis.Euclidean_Space
+HOL-Analysis: theory HOL-Library.Extended_Real
+HOL-Analysis: theory HOL-Analysis.Abstract_Limits
+HOL-Analysis: theory HOL-Analysis.FSigma
+HOL-Analysis: theory HOL-Analysis.Sum_Topology
+HOL-Analysis: theory HOL-Analysis.Abstract_Topology_2
+HOL-Analysis: theory HOL-Analysis.Finite_Cartesian_Product
+HOL-Analysis: theory HOL-Computational_Algebra.Euclidean_Algorithm
+HOL-Analysis: theory HOL-Analysis.Connected
+HOL-Analysis: theory HOL-Library.Extended_Nonnegative_Real
+HOL-Analysis: theory HOL-Analysis.Elementary_Metric_Spaces
+HOL-Analysis: theory HOL-Analysis.Function_Topology
+HOL-Analysis: theory HOL-Analysis.Finite_Function_Topology
+HOL-Analysis: theory HOL-Analysis.Product_Topology
+HOL-Analysis: theory HOL-Analysis.T1_Spaces
+HOL-Analysis: theory HOL-Analysis.Lindelof_Spaces
+HOL-Analysis: theory HOL-Analysis.Linear_Algebra
+HOL-Analysis: theory HOL-Analysis.Sigma_Algebra
+HOL-Analysis: theory HOL-Analysis.Function_Metric
+HOL-Analysis: theory HOL-Library.Product_Order
+HOL-Analysis: theory HOL-Library.Set_Algebras
+HOL-Analysis: theory HOL-Library.Sum_of_Squares
+HOL-Analysis: theory HOL-Analysis.Affine
+HOL-Analysis: theory HOL-Analysis.Cartesian_Space
+HOL-Analysis: theory HOL-Analysis.Measurable
+HOL-Analysis: theory HOL-Analysis.Measure_Space
+HOL-Analysis: theory HOL-Analysis.Convex
+HOL-Analysis: theory HOL-Analysis.Determinants
+HOL-Analysis: theory HOL-Library.Sum_of_Squares 100% (3.713s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Determinant_Linear_Function
+HOL-Analysis: theory HOL-Analysis.Elementary_Normed_Spaces
+HOL-Analysis: theory HOL-Analysis.Caratheodory
+HOL-Analysis: theory HOL-Analysis.Norm_Arith
+HOL-Analysis: theory HOL-Real_Asymp.Eventuallize
+HOL-Analysis: theory HOL-Real_Asymp.Inst_Existentials
+HOL-Analysis: theory HOL-Real_Asymp.Lazy_Eval
+HOL-Analysis: theory HOL-Analysis.Topology_Euclidean_Space
+HOL-Analysis: theory HOL-Real_Asymp.Multiseries_Expansion
+HOL-Analysis: theory HOL-Real_Asymp.Inst_Existentials 100% (0.038s cumulated time)
+HOL-Analysis: theory HOL-Real_Asymp.Eventuallize 100% (0.080s cumulated time)
+HOL-Analysis: theory HOL-Computational_Algebra.Primes
+HOL-Analysis: theory HOL-Analysis.Extended_Real_Limits
+HOL-Analysis: theory HOL-Analysis.Summation_Tests
+HOL-Analysis: theory HOL-Analysis.Line_Segment
+HOL-Analysis: theory HOL-Analysis.Convex_Euclidean_Space
+HOL-Analysis: theory HOL-Analysis.Ordered_Euclidean_Space
+HOL-Analysis: theory HOL-Computational_Algebra.Formal_Power_Series
+HOL-Analysis: theory HOL-Computational_Algebra.Polynomial
+HOL-Analysis: theory HOL-Analysis.Starlike
+HOL-Analysis: theory HOL-Analysis.Infinite_Sum
+HOL-Analysis: theory HOL-Analysis.Continuous_Extension
+HOL-Analysis: theory HOL-Analysis.Path_Connected
+HOL-Analysis: theory HOL-Analysis.Arcwise_Connected
+HOL-Analysis: theory HOL-Computational_Algebra.Polynomial_FPS
+HOL-Analysis: theory HOL-Analysis.Locally
+HOL-Analysis: theory HOL-Analysis.Uncountable_Sets
+HOL-Analysis: theory HOL-Analysis.Homotopy
+HOL-Analysis: theory HOL-Analysis.Tagged_Division
+HOL-Analysis: theory HOL-Analysis.Abstract_Euclidean_Space
+HOL-Analysis: theory HOL-Analysis.Homeomorphism
+HOL-Analysis: theory HOL-Analysis.Abstract_Topological_Spaces
+HOL-Analysis: theory HOL-Analysis.Sparse_In
+HOL-Analysis: theory HOL-Analysis.Isolated
+HOL-Analysis: theory HOL-Real_Asymp.Multiseries_Expansion_Bounds
+HOL-Analysis: theory HOL-Analysis.L2_Norm 100% (0.871s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Operator_Norm 100% (0.961s cumulated time)
+HOL-Analysis: command "text" running for 22.174s (line 12 of theory "HOL-Analysis.Infinite_Sum")
+HOL-Analysis: command "text" running for 24.197s (line 12 of theory "HOL-Analysis.Infinite_Sum")
+HOL-Analysis: theory HOL-Analysis.Abstract_Metric_Spaces
+HOL-Analysis: theory HOL-Real_Asymp.Real_Asymp
+HOL-Analysis: theory HOL-Library.Cancellation 100% (1.203s cumulated time)
+HOL-Analysis: theory HOL-Combinatorics.Transposition 100% (0.881s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Metric_Arith 100% (1.882s cumulated time)
+HOL-Analysis: theory HOL-Library.Complex_Order 100% (0.155s cumulated time)
+HOL-Analysis: theory HOL-Library.BNF_Corec 100% (10.154s cumulated time)
+HOL-Analysis: theory HOL-Real_Asymp.Real_Asymp 100% (0.301s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Poly_Roots 100% (2.825s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Inner_Product 100% (3.089s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Uniform_Limit
+HOL-Analysis: theory HOL-Analysis.Urysohn
+HOL-Analysis: theory HOL-Library.Discrete_Functions 100% (4.177s cumulated time)
+HOL-Analysis: theory HOL-Library.Fun_Lexorder 100% (0.434s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Bounded_Continuous_Function
+HOL-Analysis: theory HOL-Analysis.Bounded_Linear_Function
+HOL-Analysis: theory HOL-Library.Groups_Big_Fun 100% (7.123s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Derivative
+HOL-Analysis: theory HOL-Library.FuncSet 100% (10.315s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Borel_Space
+HOL-Analysis: theory HOL-Analysis.Cartesian_Euclidean_Space
+HOL-Analysis: theory HOL-Analysis.Brouwer_Fixpoint
+HOL-Analysis: theory HOL-Analysis.Cross3
+HOL-Analysis: theory HOL-Analysis.Polytope
+HOL-Analysis: theory HOL-Analysis.Complex_Analysis_Basics
+HOL-Analysis: theory HOL-Analysis.Fashoda_Theorem
+HOL-Analysis: theory HOL-Analysis.Lipschitz
+HOL-Analysis: theory HOL-Analysis.Nonnegative_Lebesgue_Integration
+HOL-Analysis: theory HOL-Analysis.Regularity
+HOL-Analysis: theory HOL-Analysis.Retracts
+HOL-Analysis: theory HOL-Analysis.Complex_Transcendental
+HOL-Analysis: theory HOL-Analysis.Multivariate_Analysis
+HOL-Analysis: theory HOL-Analysis.Smooth_Paths
+HOL-Analysis: theory HOL-Analysis.Weierstrass_Theorems
+HOL-Analysis: theory HOL-Analysis.Binary_Product_Measure
+HOL-Analysis: theory HOL-Library.Infinite_Set 100% (5.497s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Multivariate_Analysis 100% (1.374s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Higher_Order_Derivatives
+HOL-Analysis: theory HOL-Analysis.Embed_Measure
+HOL-Analysis: theory HOL-Analysis.Finite_Product_Measure
+HOL-Analysis: theory HOL-Analysis.Generalised_Binomial_Theorem
+HOL-Analysis: theory HOL-Analysis.Harmonic_Numbers
+HOL-Analysis: theory HOL-Analysis.FPS_Convergence
+HOL-Analysis: theory HOL-Analysis.Bochner_Integration
+HOL-Analysis: theory HOL-Analysis.Infinite_Products
+HOL-Analysis: theory HOL-Analysis.Higher_Differentiability_Multi
+HOL-Analysis: theory HOL-Analysis.Ck_Implicit_Function
+HOL-Analysis: theory HOL-Analysis.Complete_Measure
+HOL-Analysis: theory HOL-Analysis.Radon_Nikodym
+HOL-Analysis: theory HOL-Analysis.Real_Analytic
+HOL-Analysis: theory HOL-Analysis.Infinite_Product
+HOL-Analysis: theory HOL-Analysis.Set_Integral
+HOL-Analysis: theory HOL-Analysis.Lebesgue_Measure
+HOL-Analysis: theory HOL-Analysis.Infinite_Set_Sum
+HOL-Analysis: theory HOL-Analysis.Real_Analytic_Inverse
+HOL-Analysis: theory HOL-Analysis.Euclidean_Space_Transfer
+HOL-Analysis: theory HOL-Analysis.Henstock_Kurzweil_Integration
+HOL-Analysis: theory HOL-Analysis.Analytic_Inverse_Function
+HOL-Analysis: theory HOL-Library.Disjoint_Sets 100% (6.506s cumulated time)
+HOL-Analysis: theory HOL-Library.Indicator_Function 100% (1.115s cumulated time)
+HOL-Analysis: theory HOL-Library.Liminf_Limsup 100% (3.408s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Bounded_Variation
+HOL-Analysis: theory HOL-Analysis.Integral_Test
+HOL-Analysis: theory HOL-Analysis.Equivalence_Lebesgue_Henstock_Integration
+HOL-Analysis: theory HOL-Analysis.Kronecker_Approximation_Theorem
+HOL-Analysis: theory HOL-Library.More_List 100% (1.222s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Improper_Integral
+HOL-Analysis: theory HOL-Analysis.Further_Topology
+HOL-Analysis: theory HOL-Analysis.Interval_Integral
+HOL-Analysis: theory HOL-Analysis.Equivalence_Measurable_On_Borel
+HOL-Analysis: theory HOL-Analysis.Lebesgue_Integral_Substitution
+HOL-Analysis: theory HOL-Analysis.Rectifiable_Path
+HOL-Analysis: theory HOL-Analysis.Lebesgue_Differentiation
+HOL-Analysis: theory HOL-Analysis.Absolute_Continuity
+HOL-Analysis: theory HOL-Analysis.Vitali_Covering_Theorem
+HOL-Analysis: theory HOL-Analysis.Jordan_Curve
+HOL-Analysis: theory HOL-Analysis.Gamma_Function
+HOL-Analysis: theory HOL-Analysis.Change_Of_Vars
+HOL-Analysis: theory HOL-Analysis.Simplex_Content
+HOL-Analysis: theory HOL-Analysis.Ball_Volume
+HOL-Analysis: theory HOL-Analysis.Analysis
+HOL-Analysis: theory HOL-Library.Nat_Bijection 100% (1.749s cumulated time)
+HOL-Analysis: theory HOL-Library.Landau_Symbols 100% (12.501s cumulated time)
+HOL-Analysis: theory HOL-Library.Poly_Mapping 100% (9.001s cumulated time)
+HOL-Analysis: theory HOL-Library.Product_Plus 100% (0.208s cumulated time)
+HOL-Analysis: theory HOL-Library.Multiset 100% (25.419s cumulated time)
+HOL-Analysis: theory HOL-Library.Phantom_Type 100% (0.852s cumulated time)
+HOL-Analysis: theory HOL-Library.Cardinality 100% (1.735s cumulated time)
+HOL-Analysis: theory HOL-Library.Old_Datatype 100% (1.252s cumulated time)
+HOL-Analysis: theory HOL-Library.Countable 100% (2.511s cumulated time)
+HOL-Analysis: theory HOL-Library.Nonpos_Ints 100% (2.405s cumulated time)
+HOL-Analysis: theory HOL-Library.Periodic_Fun 100% (1.302s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Analysis 100% (7.514s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Product_Vector 100% (7.444s cumulated time)
+HOL-Analysis: theory HOL-Library.Countable_Set 100% (4.201s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Continuum_Not_Denumerable 100% (1.329s cumulated time)
+HOL-Analysis: theory HOL-Combinatorics.Permutations 100% (9.401s cumulated time)
+HOL-Analysis: theory HOL-Library.Set_Idioms 100% (8.747s cumulated time)
+HOL-Analysis: theory HOL-Library.Equipollence 100% (11.465s cumulated time)
+HOL-Analysis: theory HOL-Library.Numeral_Type 100% (1.969s cumulated time)
+HOL-Analysis: theory HOL-Library.Countable_Complete_Lattices 100% (6.524s cumulated time)
+HOL-Analysis: theory HOL-Library.Order_Continuity 100% (1.713s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Elementary_Topology 100% (37.301s cumulated time)
+HOL-Analysis: theory HOL-Library.Extended_Nat 100% (3.164s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Abstract_Topology 100% (73.661s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Abstract_Limits 100% (3.362s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Euclidean_Space 100% (2.963s cumulated time)
+HOL-Analysis: theory HOL-Analysis.FSigma 100% (2.490s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Sum_Topology 100% (2.246s cumulated time)
+HOL-Analysis: theory HOL-Computational_Algebra.Factorial_Ring 100% (18.635s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Finite_Cartesian_Product 100% (4.217s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Abstract_Topology_2 100% (22.036s cumulated time)
+HOL-Analysis: theory HOL-Library.Extended_Real 100% (22.217s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Connected 100% (6.569s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Function_Topology 100% (15.741s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Finite_Function_Topology 100% (0.806s cumulated time)
+HOL-Analysis: theory HOL-Analysis.T1_Spaces 100% (5.225s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Product_Topology 100% (15.762s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Lindelof_Spaces 100% (1.427s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Elementary_Metric_Spaces 100% (22.304s cumulated time)
+HOL-Analysis: theory HOL-Library.Extended_Nonnegative_Real 100% (16.136s cumulated time)
+HOL-Analysis: theory HOL-Library.Product_Order 100% (0.878s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Function_Metric 100% (1.841s cumulated time)
+HOL-Analysis: theory HOL-Library.Set_Algebras 100% (2.177s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Linear_Algebra 100% (11.144s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Affine 100% (15.742s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Sigma_Algebra 100% (10.002s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Measurable 100% (2.844s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Cartesian_Space 100% (11.092s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Determinants 100% (5.753s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Determinant_Linear_Function 100% (2.155s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Convex 100% (28.813s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Measure_Space 100% (27.928s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Norm_Arith 100% (0.591s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Caratheodory 100% (4.744s cumulated time)
+HOL-Analysis: theory HOL-Real_Asymp.Lazy_Eval 100% (0.794s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Elementary_Normed_Spaces 100% (7.633s cumulated time)
+HOL-Analysis: theory HOL-Computational_Algebra.Euclidean_Algorithm 100% (17.576s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Topology_Euclidean_Space 100% (23.057s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Extended_Real_Limits 100% (14.624s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Summation_Tests 100% (3.940s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Line_Segment 100% (9.158s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Convex_Euclidean_Space 100% (11.175s cumulated time)
+HOL-Analysis: theory HOL-Computational_Algebra.Primes 100% (31.673s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Ordered_Euclidean_Space 100% (5.885s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Continuous_Extension 100% (4.805s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Path_Connected 100% (51.596s cumulated time)
+HOL-Analysis: theory HOL-Computational_Algebra.Polynomial_FPS 100% (1.513s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Uncountable_Sets 100% (0.448s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Arcwise_Connected 100% (27.045s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Locally 100% (15.757s cumulated time)
+HOL-Analysis: theory HOL-Real_Asymp.Multiseries_Expansion 100% (47.311s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Tagged_Division 100% (22.842s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Homotopy 100% (75.593s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Abstract_Euclidean_Space 100% (3.487s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Sparse_In 100% (1.324s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Homeomorphism 100% (19.454s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Isolated 100% (1.503s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Abstract_Topological_Spaces 100% (91.887s cumulated time)
+HOL-Analysis: theory HOL-Real_Asymp.Multiseries_Expansion_Bounds 100% (11.121s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Abstract_Metric_Spaces 100% (78.334s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Uniform_Limit 100% (4.852s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Bounded_Continuous_Function 100% (1.655s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Bounded_Linear_Function 100% (4.913s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Urysohn 100% (83.043s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Cartesian_Euclidean_Space 100% (4.000s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Derivative 100% (23.725s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Cross3 100% (5.634s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Brouwer_Fixpoint 100% (23.430s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Borel_Space 100% (15.306s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Polytope 100% (33.807s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Complex_Analysis_Basics 100% (7.474s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Fashoda_Theorem 100% (10.421s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Regularity 100% (5.802s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Lipschitz 100% (12.960s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Retracts 100% (28.795s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Smooth_Paths 100% (3.966s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Nonnegative_Lebesgue_Integration 100% (20.164s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Weierstrass_Theorems 100% (15.188s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Binary_Product_Measure 100% (10.331s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Embed_Measure 100% (3.092s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Complex_Transcendental 100% (52.687s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Generalised_Binomial_Theorem 100% (1.030s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Finite_Product_Measure 100% (17.206s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Harmonic_Numbers 100% (2.974s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Higher_Order_Derivatives 100% (29.464s cumulated time)
+HOL-Analysis: theory HOL-Analysis.FPS_Convergence 100% (3.771s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Higher_Differentiability_Multi 100% (12.005s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Bochner_Integration 100% (26.146s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Infinite_Products 100% (20.972s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Ck_Implicit_Function 100% (2.881s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Radon_Nikodym 100% (15.529s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Complete_Measure 100% (17.744s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Real_Analytic 100% (17.954s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Set_Integral 100% (35.261s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Infinite_Product 100% (29.015s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Lebesgue_Measure 100% (23.371s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Real_Analytic_Inverse 100% (8.544s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Analytic_Inverse_Function 100% (1.573s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Euclidean_Space_Transfer 100% (6.807s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Henstock_Kurzweil_Integration 100% (64.546s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Integral_Test 100% (0.401s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Bounded_Variation 100% (29.176s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Kronecker_Approximation_Theorem 100% (21.177s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Equivalence_Lebesgue_Henstock_Integration 100% (50.357s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Improper_Integral 100% (33.708s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Interval_Integral 100% (12.591s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Equivalence_Measurable_On_Borel 100% (18.530s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Lebesgue_Integral_Substitution 100% (8.795s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Rectifiable_Path 100% (13.339s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Lebesgue_Differentiation 100% (22.787s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Further_Topology 100% (94.010s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Absolute_Continuity 100% (47.781s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Vitali_Covering_Theorem 100% (8.986s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Jordan_Curve 100% (16.460s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Change_Of_Vars 100% (49.447s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Simplex_Content 100% (3.232s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Gamma_Function 100% (19.386s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Starlike 100% (50.585s cumulated time)
+HOL-Analysis: theory HOL-Computational_Algebra.Formal_Power_Series 100% (34.081s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Infinite_Sum 100% (77.980s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Ball_Volume 100% (4.005s cumulated time)
+HOL-Analysis: theory HOL-Analysis.Infinite_Set_Sum 100% (5.615s cumulated time)
+HOL-Analysis: theory HOL-Computational_Algebra.Polynomial 100% (32.806s cumulated time)
+Timing HOL-Analysis (4 threads, 884.250s elapsed time, 2462.512s cpu time, 577.093s GC time, factor 2.78)
+Finished HOL-Analysis (0:15:20 elapsed time, 0:42:15 cpu time, factor 2.76)
+Building Complex_Bounded_Operators ...
+Complex_Bounded_Operators: theory Complex_Bounded_Operators.Extra_Ordered_Fields
+Complex_Bounded_Operators: theory Cauchy.CauchysMeanTheorem
+Complex_Bounded_Operators: theory Banach_Steinhaus.Banach_Steinhaus_Missing
+Complex_Bounded_Operators: theory Complex_Bounded_Operators.Complex_Vector_Spaces0
+Complex_Bounded_Operators: theory Containers.Equal
+Complex_Bounded_Operators: theory Containers.Closure_Set
+Complex_Bounded_Operators: theory Containers.Extend_Partial_Order
+Complex_Bounded_Operators: theory Banach_Steinhaus.Banach_Steinhaus
+Complex_Bounded_Operators: theory Containers.List_Fusion
+Complex_Bounded_Operators: theory Deriving.Comparator
+Complex_Bounded_Operators: theory Deriving.Compare
+Complex_Bounded_Operators: theory Deriving.Derive_Manager
+Complex_Bounded_Operators: theory Deriving.Generator_Aux
+Complex_Bounded_Operators: theory Deriving.Comparator_Generator
+Complex_Bounded_Operators: theory Deriving.Equality_Generator
+Complex_Bounded_Operators: theory Deriving.Compare_Generator
+Complex_Bounded_Operators: theory Deriving.Equality_Instances
+Complex_Bounded_Operators: theory Show.Show
+Complex_Bounded_Operators: theory HOL-Algebra.Congruence
+Complex_Bounded_Operators: theory Deriving.Derive_Manager 100% (0.055s cumulated time)
+Complex_Bounded_Operators: theory Deriving.Equality_Instances 100% (0.186s cumulated time)
+Complex_Bounded_Operators: theory HOL-Algebra.Order
+Complex_Bounded_Operators: theory Show.Show_Instances
+Complex_Bounded_Operators: theory Show.Shows_Literal
+Complex_Bounded_Operators: theory HOL-Algebra.Lattice
+Complex_Bounded_Operators: theory HOL-Cardinals.Fun_More
+Complex_Bounded_Operators: theory HOL-Cardinals.Order_Relation_More
+Complex_Bounded_Operators: theory HOL-Algebra.Complete_Lattice
+Complex_Bounded_Operators: theory HOL-Cardinals.Wellfounded_More
+Complex_Bounded_Operators: theory HOL-Cardinals.Wellorder_Relation
+Complex_Bounded_Operators: theory HOL-Cardinals.Wellorder_Embedding
+Complex_Bounded_Operators: theory HOL-Cardinals.Order_Union
+Complex_Bounded_Operators: theory HOL-Algebra.Group
+Complex_Bounded_Operators: theory HOL-Cardinals.Wellorder_Constructions
+Complex_Bounded_Operators: theory HOL-Cardinals.Cardinal_Order_Relation
+Complex_Bounded_Operators: theory HOL-Cardinals.Ordinal_Arithmetic
+Complex_Bounded_Operators: theory HOL-Cardinals.Cardinal_Arithmetic
+Complex_Bounded_Operators: theory HOL-Cardinals.Wellorder_Extension
+Complex_Bounded_Operators: theory HOL-Computational_Algebra.Fraction_Field
+Complex_Bounded_Operators: theory HOL-Cardinals.Cardinals
+Complex_Bounded_Operators: theory HOL-Algebra.Coset
+Complex_Bounded_Operators: theory HOL-Algebra.FiniteProduct
+Complex_Bounded_Operators: theory HOL-Algebra.Ring
+Complex_Bounded_Operators: theory HOL-Computational_Algebra.Normalized_Fraction
+Complex_Bounded_Operators: theory HOL-Cardinals.Cardinals 100% (0.303s cumulated time)
+Complex_Bounded_Operators: theory HOL-Computational_Algebra.Polynomial_Factorial
+Complex_Bounded_Operators: theory HOL-Computational_Algebra.Fundamental_Theorem_Algebra
+Complex_Bounded_Operators: theory HOL-Examples.Sqrt
+Complex_Bounded_Operators: theory HOL-Library.Char_ord
+Complex_Bounded_Operators: theory HOL-Library.Code_Abstract_Nat
+Complex_Bounded_Operators: theory HOL-Library.Code_Target_Nat
+Complex_Bounded_Operators: theory Containers.Lexicographic_Order
+Complex_Bounded_Operators: theory Deriving.Compare_Instances
+Complex_Bounded_Operators: theory HOL-Library.Code_Target_Int
+Complex_Bounded_Operators: theory HOL-Library.Complemented_Lattices
+Complex_Bounded_Operators: theory HOL-Library.Code_Target_Numeral
+Complex_Bounded_Operators: theory HOL-Library.Function_Algebras
+Complex_Bounded_Operators: theory HOL-Library.IArray
+Complex_Bounded_Operators: theory HOL-Library.Infinite_Typeclass
+Complex_Bounded_Operators: theory HOL-Library.Monad_Syntax
+Complex_Bounded_Operators: theory Containers.Containers_Auxiliary
+Complex_Bounded_Operators: theory HOL-Algebra.Module
+Complex_Bounded_Operators: theory HOL-Library.Code_Target_Numeral 100% (0.150s cumulated time)
+Complex_Bounded_Operators: theory HOL-Library.Monad_Syntax 100% (0.163s cumulated time)
+Complex_Bounded_Operators: theory Containers.Containers_Generator
+Complex_Bounded_Operators: theory Containers.Set_Linorder
+Complex_Bounded_Operators: theory Containers.Collection_Enum
+Complex_Bounded_Operators: theory Containers.Collection_Eq
+Complex_Bounded_Operators: theory VectorSpace.RingModuleFacts
+Complex_Bounded_Operators: theory Containers.Containers_Generator 100% (0.449s cumulated time)
+Complex_Bounded_Operators: theory Containers.DList_Set
+Complex_Bounded_Operators: theory HOL-Library.RBT_Impl
+Complex_Bounded_Operators: theory HOL-Library.Rewrite
+Complex_Bounded_Operators: theory HOL-Types_To_Sets.Types_To_Sets
+Complex_Bounded_Operators: theory Jordan_Normal_Form.Conjugate
+Complex_Bounded_Operators: theory Complex_Bounded_Operators.Extra_General
+Complex_Bounded_Operators: theory HOL-Types_To_Sets.Types_To_Sets 100% (0.546s cumulated time)
+Complex_Bounded_Operators: theory Complex_Bounded_Operators.Extra_Vector_Spaces
+Complex_Bounded_Operators: theory Jordan_Normal_Form.Missing_Misc
+Complex_Bounded_Operators: theory Jordan_Normal_Form.Missing_Ring
+Complex_Bounded_Operators: theory Complex_Bounded_Operators.Extra_Operator_Norm
+Complex_Bounded_Operators: theory Complex_Bounded_Operators.Complex_Vector_Spaces
+Complex_Bounded_Operators: theory Containers.Collection_Order
+Complex_Bounded_Operators: theory Polynomial_Interpolation.Missing_Unsorted
+Complex_Bounded_Operators: theory Polynomial_Interpolation.Missing_Polynomial
+Complex_Bounded_Operators: theory Polynomial_Interpolation.Ring_Hom
+Complex_Bounded_Operators: theory Polynomial_Factorization.Order_Polynomial
+Complex_Bounded_Operators: theory Polynomial_Factorization.Fundamental_Theorem_Algebra_Factorized
+Complex_Bounded_Operators: theory Sqrt_Babylonian.Sqrt_Babylonian_Auxiliary
+Complex_Bounded_Operators: theory Sqrt_Babylonian.Log_Impl
+Complex_Bounded_Operators: theory Sqrt_Babylonian.NthRoot_Impl
+Complex_Bounded_Operators: theory Complex_Bounded_Operators.Complex_Inner_Product0
+Complex_Bounded_Operators: theory Sqrt_Babylonian.Sqrt_Babylonian
+Complex_Bounded_Operators: theory Real_Impl.Real_Impl
+Complex_Bounded_Operators: theory Jordan_Normal_Form.Matrix
+Complex_Bounded_Operators: theory Polynomial_Interpolation.Ring_Hom_Poly
+Complex_Bounded_Operators: theory Complex_Bounded_Operators.Complex_Inner_Product
+Complex_Bounded_Operators: theory VectorSpace.FunctionLemmas
+Complex_Bounded_Operators: theory VectorSpace.MonoidSums
+Complex_Bounded_Operators: theory VectorSpace.LinearCombinations
+Complex_Bounded_Operators: theory Complex_Bounded_Operators.Complex_Euclidean_Space0
+Complex_Bounded_Operators: theory Complex_Bounded_Operators.One_Dimensional_Spaces
+Complex_Bounded_Operators: theory Complex_Bounded_Operators.Complex_Bounded_Linear_Function0
+Complex_Bounded_Operators: theory Jordan_Normal_Form.Gauss_Jordan_Elimination
+Complex_Bounded_Operators: theory Jordan_Normal_Form.Matrix_IArray_Impl
+Complex_Bounded_Operators: theory Jordan_Normal_Form.Show_Matrix
+Complex_Bounded_Operators: theory Jordan_Normal_Form.Column_Operations
+Complex_Bounded_Operators: theory Jordan_Normal_Form.Shows_Literal_Matrix
+Complex_Bounded_Operators: theory Jordan_Normal_Form.Determinant
+Complex_Bounded_Operators: theory Jordan_Normal_Form.Gauss_Jordan_IArray_Impl
+Complex_Bounded_Operators: theory VectorSpace.SumSpaces
+Complex_Bounded_Operators: theory VectorSpace.VectorSpace
+Complex_Bounded_Operators: theory Wlog.Wlog
+Complex_Bounded_Operators: theory Complex_Bounded_Operators.Complex_Bounded_Linear_Function
+Complex_Bounded_Operators: theory Jordan_Normal_Form.Determinant_Impl
+Complex_Bounded_Operators: theory Jordan_Normal_Form.Char_Poly
+Complex_Bounded_Operators: theory Jordan_Normal_Form.Jordan_Normal_Form
+Complex_Bounded_Operators: theory Jordan_Normal_Form.Missing_VectorSpace
+Complex_Bounded_Operators: theory Complex_Bounded_Operators.Complex_L2
+Complex_Bounded_Operators: theory Jordan_Normal_Form.VS_Connect
+Complex_Bounded_Operators: theory Cauchy.CauchysMeanTheorem 100% (3.619s cumulated time)
+Complex_Bounded_Operators: theory Containers.Equal 100% (0.103s cumulated time)
+Complex_Bounded_Operators: theory Containers.Closure_Set 100% (0.086s cumulated time)
+Complex_Bounded_Operators: theory Banach_Steinhaus.Banach_Steinhaus_Missing 100% (8.581s cumulated time)
+Complex_Bounded_Operators: theory Containers.Extend_Partial_Order 100% (1.463s cumulated time)
+Complex_Bounded_Operators: theory Banach_Steinhaus.Banach_Steinhaus 100% (4.536s cumulated time)
+Complex_Bounded_Operators: theory Deriving.Generator_Aux 100% (0.170s cumulated time)
+Complex_Bounded_Operators: theory Deriving.Equality_Generator 100% (0.651s cumulated time)
+Complex_Bounded_Operators: theory Containers.List_Fusion 100% (2.724s cumulated time)
+Complex_Bounded_Operators: theory Deriving.Comparator 100% (1.768s cumulated time)
+Complex_Bounded_Operators: theory Deriving.Compare 100% (0.744s cumulated time)
+Complex_Bounded_Operators: theory Deriving.Comparator_Generator 100% (2.585s cumulated time)
+Complex_Bounded_Operators: theory Deriving.Compare_Generator 100% (0.518s cumulated time)
+Complex_Bounded_Operators: theory Jordan_Normal_Form.Gram_Schmidt
+Complex_Bounded_Operators: theory Jordan_Normal_Form.Matrix_Kernel
+Complex_Bounded_Operators: theory HOL-Algebra.Congruence 100% (4.848s cumulated time)
+Complex_Bounded_Operators: theory Show.Show 100% (1.959s cumulated time)
+Complex_Bounded_Operators: theory Show.Show_Instances 100% (1.271s cumulated time)
+Complex_Bounded_Operators: theory Jordan_Normal_Form.Schur_Decomposition
+Complex_Bounded_Operators: theory HOL-Algebra.Order 100% (3.552s cumulated time)
+Complex_Bounded_Operators: theory Complex_Bounded_Operators.Extra_Jordan_Normal_Form
+Complex_Bounded_Operators: theory HOL-Algebra.Lattice 100% (3.791s cumulated time)
+Complex_Bounded_Operators: theory Show.Shows_Literal 100% (1.627s cumulated time)
+Complex_Bounded_Operators: theory HOL-Cardinals.Fun_More 100% (0.293s cumulated time)
+Complex_Bounded_Operators: theory Jordan_Normal_Form.Jordan_Normal_Form_Existence
+Complex_Bounded_Operators: theory Complex_Bounded_Operators.Cblinfun_Matrix
+Complex_Bounded_Operators: theory HOL-Cardinals.Order_Relation_More 100% (1.645s cumulated time)
+Complex_Bounded_Operators: theory HOL-Cardinals.Wellfounded_More 100% (0.116s cumulated time)
+Complex_Bounded_Operators: theory Containers.RBT_ext
+Complex_Bounded_Operators: theory Deriving.RBT_Comparator_Impl
+Complex_Bounded_Operators: theory Jordan_Normal_Form.Matrix_Impl
+Complex_Bounded_Operators: theory Complex_Bounded_Operators.Extra_Pretty_Code_Examples
+Complex_Bounded_Operators: theory Jordan_Normal_Form.Matrix_Impl 100% (2.029s cumulated time)
+Complex_Bounded_Operators: theory HOL-Cardinals.Wellorder_Relation 100% (2.694s cumulated time)
+Complex_Bounded_Operators: theory HOL-Cardinals.Wellorder_Embedding 100% (0.733s cumulated time)
+Complex_Bounded_Operators: theory HOL-Algebra.Complete_Lattice 100% (15.111s cumulated time)
+Complex_Bounded_Operators: theory HOL-Cardinals.Order_Union 100% (4.281s cumulated time)
+Complex_Bounded_Operators: theory Containers.RBT_Mapping2
+Complex_Bounded_Operators: theory Containers.RBT_Set2
+Complex_Bounded_Operators: theory HOL-Cardinals.Wellorder_Constructions 100% (6.406s cumulated time)
+Complex_Bounded_Operators: theory Complex_Bounded_Operators.Extra_Ordered_Fields 100% (13.210s cumulated time)
+Complex_Bounded_Operators: theory Containers.Set_Impl
+Complex_Bounded_Operators: theory HOL-Cardinals.Cardinal_Order_Relation 100% (5.881s cumulated time)
+Complex_Bounded_Operators: theory HOL-Algebra.Group 100% (17.938s cumulated time)
+Complex_Bounded_Operators: theory HOL-Cardinals.Ordinal_Arithmetic 100% (18.483s cumulated time)
+Complex_Bounded_Operators: theory HOL-Cardinals.Cardinal_Arithmetic 100% (2.162s cumulated time)
+Complex_Bounded_Operators: theory HOL-Cardinals.Wellorder_Extension 100% (0.875s cumulated time)
+Complex_Bounded_Operators: theory HOL-Algebra.FiniteProduct 100% (5.365s cumulated time)
+Complex_Bounded_Operators: theory HOL-Computational_Algebra.Fraction_Field 100% (3.489s cumulated time)
+Complex_Bounded_Operators: theory Complex_Bounded_Operators.Cblinfun_Code
+Complex_Bounded_Operators: theory HOL-Computational_Algebra.Normalized_Fraction 100% (2.563s cumulated time)
+Complex_Bounded_Operators: theory Complex_Bounded_Operators.Cblinfun_Code_Examples
+Complex_Bounded_Operators: theory HOL-Algebra.Coset 100% (16.386s cumulated time)
+Complex_Bounded_Operators: theory Complex_Bounded_Operators.Complex_Vector_Spaces0 100% (19.656s cumulated time)
+Complex_Bounded_Operators: theory HOL-Examples.Sqrt 100% (1.516s cumulated time)
+Complex_Bounded_Operators: theory HOL-Library.Code_Abstract_Nat 100% (0.197s cumulated time)
+Complex_Bounded_Operators: theory HOL-Library.Code_Target_Nat 100% (0.661s cumulated time)
+Complex_Bounded_Operators: theory HOL-Library.Code_Target_Int 100% (0.517s cumulated time)
+Complex_Bounded_Operators: theory HOL-Library.IArray 100% (1.144s cumulated time)
+Complex_Bounded_Operators: theory HOL-Computational_Algebra.Polynomial_Factorial 100% (4.373s cumulated time)
+Complex_Bounded_Operators: theory HOL-Computational_Algebra.Fundamental_Theorem_Algebra 100% (9.166s cumulated time)
+Complex_Bounded_Operators: theory HOL-Library.Function_Algebras 100% (0.264s cumulated time)
+Complex_Bounded_Operators: theory HOL-Library.Infinite_Typeclass 100% (0.248s cumulated time)
+Complex_Bounded_Operators: theory Containers.Containers_Auxiliary 100% (0.948s cumulated time)
+Complex_Bounded_Operators: theory HOL-Library.Char_ord 100% (0.316s cumulated time)
+Complex_Bounded_Operators: theory Containers.Lexicographic_Order 100% (0.787s cumulated time)
+Complex_Bounded_Operators: theory Deriving.Compare_Instances 100% (0.646s cumulated time)
+Complex_Bounded_Operators: theory HOL-Algebra.Ring 100% (8.376s cumulated time)
+Complex_Bounded_Operators: theory HOL-Algebra.Module 100% (2.524s cumulated time)
+Complex_Bounded_Operators: theory VectorSpace.RingModuleFacts 100% (1.220s cumulated time)
+Complex_Bounded_Operators: theory HOL-Library.Complemented_Lattices 100% (5.030s cumulated time)
+Complex_Bounded_Operators: theory HOL-Library.Rewrite 100% (0.230s cumulated time)
+Complex_Bounded_Operators: theory Containers.Collection_Enum 100% (1.707s cumulated time)
+Complex_Bounded_Operators: theory Containers.Collection_Eq 100% (0.731s cumulated time)
+Complex_Bounded_Operators: theory Containers.DList_Set 100% (1.600s cumulated time)
+Complex_Bounded_Operators: theory Jordan_Normal_Form.Conjugate 100% (3.765s cumulated time)
+Complex_Bounded_Operators: theory Jordan_Normal_Form.Missing_Misc 100% (1.086s cumulated time)
+Complex_Bounded_Operators: theory Complex_Bounded_Operators.Extra_General 100% (8.061s cumulated time)
+Complex_Bounded_Operators: theory Complex_Bounded_Operators.Extra_Vector_Spaces 100% (1.764s cumulated time)
+Complex_Bounded_Operators: theory Complex_Bounded_Operators.Extra_Operator_Norm 100% (0.886s cumulated time)
+Complex_Bounded_Operators: theory Jordan_Normal_Form.Missing_Ring 100% (4.635s cumulated time)
+Complex_Bounded_Operators: theory Polynomial_Interpolation.Missing_Unsorted 100% (3.175s cumulated time)
+Complex_Bounded_Operators: theory Containers.Collection_Order 100% (4.506s cumulated time)
+Complex_Bounded_Operators: theory Polynomial_Interpolation.Missing_Polynomial 100% (6.126s cumulated time)
+Complex_Bounded_Operators: theory Polynomial_Factorization.Order_Polynomial 100% (0.563s cumulated time)
+Complex_Bounded_Operators: theory Containers.Set_Linorder 100% (31.229s cumulated time)
+Complex_Bounded_Operators: theory Sqrt_Babylonian.Sqrt_Babylonian_Auxiliary 100% (1.294s cumulated time)
+Complex_Bounded_Operators: theory Sqrt_Babylonian.Log_Impl 100% (0.814s cumulated time)
+Complex_Bounded_Operators: theory Polynomial_Factorization.Fundamental_Theorem_Algebra_Factorized 100% (0.973s cumulated time)
+Complex_Bounded_Operators: theory Sqrt_Babylonian.NthRoot_Impl 100% (3.713s cumulated time)
+Complex_Bounded_Operators: theory Complex_Bounded_Operators.Complex_Vector_Spaces 100% (26.334s cumulated time)
+Complex_Bounded_Operators: theory Sqrt_Babylonian.Sqrt_Babylonian 100% (10.838s cumulated time)
+Complex_Bounded_Operators: theory Polynomial_Interpolation.Ring_Hom 100% (6.057s cumulated time)
+Complex_Bounded_Operators: theory Real_Impl.Real_Impl 100% (13.757s cumulated time)
+Complex_Bounded_Operators: theory Polynomial_Interpolation.Ring_Hom_Poly 100% (5.011s cumulated time)
+Complex_Bounded_Operators: theory VectorSpace.FunctionLemmas 100% (0.062s cumulated time)
+Complex_Bounded_Operators: theory VectorSpace.MonoidSums 100% (1.498s cumulated time)
+Complex_Bounded_Operators: theory Complex_Bounded_Operators.Complex_Inner_Product 100% (27.740s cumulated time)
+Complex_Bounded_Operators: theory Jordan_Normal_Form.Matrix 100% (29.053s cumulated time)
+Complex_Bounded_Operators: theory Complex_Bounded_Operators.Complex_Euclidean_Space0 100% (3.909s cumulated time)
+Complex_Bounded_Operators: theory VectorSpace.LinearCombinations 100% (21.071s cumulated time)
+Complex_Bounded_Operators: theory Complex_Bounded_Operators.Complex_Bounded_Linear_Function0 100% (3.253s cumulated time)
+Complex_Bounded_Operators: theory Complex_Bounded_Operators.One_Dimensional_Spaces 100% (5.583s cumulated time)
+Complex_Bounded_Operators: theory Jordan_Normal_Form.Gauss_Jordan_Elimination 100% (13.597s cumulated time)
+Complex_Bounded_Operators: theory Jordan_Normal_Form.Matrix_IArray_Impl 100% (6.142s cumulated time)
+Complex_Bounded_Operators: theory Jordan_Normal_Form.Column_Operations 100% (2.510s cumulated time)
+Complex_Bounded_Operators: theory Jordan_Normal_Form.Show_Matrix 100% (1.088s cumulated time)
+Complex_Bounded_Operators: theory Jordan_Normal_Form.Shows_Literal_Matrix 100% (1.003s cumulated time)
+Complex_Bounded_Operators: theory VectorSpace.SumSpaces 100% (4.771s cumulated time)
+Complex_Bounded_Operators: theory Jordan_Normal_Form.Gauss_Jordan_IArray_Impl 100% (3.792s cumulated time)
+Complex_Bounded_Operators: theory Wlog.Wlog 100% (3.236s cumulated time)
+Complex_Bounded_Operators: theory Jordan_Normal_Form.Determinant 100% (27.140s cumulated time)
+Complex_Bounded_Operators: theory Jordan_Normal_Form.Determinant_Impl 100% (25.082s cumulated time)
+Complex_Bounded_Operators: theory Jordan_Normal_Form.Char_Poly 100% (6.462s cumulated time)
+Complex_Bounded_Operators: theory Jordan_Normal_Form.Jordan_Normal_Form 100% (4.848s cumulated time)
+Complex_Bounded_Operators: theory VectorSpace.VectorSpace 100% (22.072s cumulated time)
+Complex_Bounded_Operators: theory Jordan_Normal_Form.Missing_VectorSpace 100% (9.039s cumulated time)
+Complex_Bounded_Operators: theory Complex_Bounded_Operators.Complex_L2 100% (11.363s cumulated time)
+Complex_Bounded_Operators: theory Jordan_Normal_Form.VS_Connect 100% (33.524s cumulated time)
+Complex_Bounded_Operators: theory Jordan_Normal_Form.Gram_Schmidt 100% (3.960s cumulated time)
+Complex_Bounded_Operators: theory Jordan_Normal_Form.Matrix_Kernel 100% (16.558s cumulated time)
+Complex_Bounded_Operators: theory Jordan_Normal_Form.Schur_Decomposition 100% (11.109s cumulated time)
+Complex_Bounded_Operators: theory HOL-Library.RBT_Impl 100% (236.641s cumulated time)
+Complex_Bounded_Operators: theory Jordan_Normal_Form.Jordan_Normal_Form_Existence 100% (72.285s cumulated time)
+Complex_Bounded_Operators: theory Complex_Bounded_Operators.Extra_Pretty_Code_Examples 100% (1.636s cumulated time)
+Complex_Bounded_Operators: theory Complex_Bounded_Operators.Cblinfun_Matrix 100% (17.370s cumulated time)
+Complex_Bounded_Operators: theory Containers.RBT_ext 100% (4.535s cumulated time)
+Complex_Bounded_Operators: theory Containers.RBT_Mapping2 100% (2.295s cumulated time)
+Complex_Bounded_Operators: theory Containers.RBT_Set2 100% (2.801s cumulated time)
+Complex_Bounded_Operators: theory Deriving.RBT_Comparator_Impl 100% (17.397s cumulated time)
+Complex_Bounded_Operators: theory Containers.Set_Impl 100% (29.655s cumulated time)
+Complex_Bounded_Operators: theory Complex_Bounded_Operators.Cblinfun_Code 100% (4.616s cumulated time)
+Complex_Bounded_Operators: theory Complex_Bounded_Operators.Complex_Inner_Product0 100% (4.707s cumulated time)
+Complex_Bounded_Operators: theory Complex_Bounded_Operators.Complex_Bounded_Linear_Function 100% (41.706s cumulated time)
+Complex_Bounded_Operators: theory Complex_Bounded_Operators.Extra_Jordan_Normal_Form 100% (5.075s cumulated time)
+Complex_Bounded_Operators: theory Complex_Bounded_Operators.Cblinfun_Code_Examples 100% (159.813s cumulated time)
+Timing Complex_Bounded_Operators (4 threads, 371.410s elapsed time, 1081.145s cpu time, 82.507s GC time, factor 2.91)
+Finished Complex_Bounded_Operators (0:06:52 elapsed time, 0:19:24 cpu time, factor 2.82)
+Building Hilbert_Space_Tensor_Product ...
+Hilbert_Space_Tensor_Product: theory Affine_Arithmetic.Affine_Arithmetic_Auxiliarities
+Hilbert_Space_Tensor_Product: theory HOL-Library.Code_Cardinality
+Hilbert_Space_Tensor_Product: theory HOL-Eisbach.Eisbach
+Hilbert_Space_Tensor_Product: theory HOL-Library.Lattice_Algebras
+Hilbert_Space_Tensor_Product: theory HOL-Library.Log_Nat
+Hilbert_Space_Tensor_Product: theory Hilbert_Space_Tensor_Product.HS2Ell2
+Hilbert_Space_Tensor_Product: theory List-Index.List_Index
+Hilbert_Space_Tensor_Product: theory Hilbert_Space_Tensor_Product.Misc_Tensor_Product
+Hilbert_Space_Tensor_Product: theory Triangle.Angles
+Hilbert_Space_Tensor_Product: theory With_Type.Misc_With_Type
+Hilbert_Space_Tensor_Product: theory With_Type.With_Type
+Hilbert_Space_Tensor_Product: theory HOL-Eisbach.Eisbach 100% (0.769s cumulated time)
+Hilbert_Space_Tensor_Product: theory Triangle.Triangle
+Hilbert_Space_Tensor_Product: theory Affine_Arithmetic.Affine_Arithmetic_Auxiliarities 100% (1.594s cumulated time)
+Hilbert_Space_Tensor_Product: theory HOL-Library.Code_Cardinality 100% (0.935s cumulated time)
+Hilbert_Space_Tensor_Product: theory Hilbert_Space_Tensor_Product.Strong_Operator_Topology
+Hilbert_Space_Tensor_Product: theory Hilbert_Space_Tensor_Product.Misc_Tensor_Product_TTS
+Hilbert_Space_Tensor_Product: theory HOL-Library.Float
+Hilbert_Space_Tensor_Product: theory HOL-Library.Log_Nat 100% (1.982s cumulated time)
+Hilbert_Space_Tensor_Product: theory Affine_Arithmetic.Executable_Euclidean_Space
+Hilbert_Space_Tensor_Product: theory Triangle.Angles 100% (1.668s cumulated time)
+Hilbert_Space_Tensor_Product: theory List-Index.List_Index 100% (5.099s cumulated time)
+Hilbert_Space_Tensor_Product: theory Hilbert_Space_Tensor_Product.HS2Ell2 100% (2.959s cumulated time)
+Hilbert_Space_Tensor_Product: theory With_Type.Misc_With_Type 100% (0.417s cumulated time)
+Hilbert_Space_Tensor_Product: theory Ordinary_Differential_Equations.ODE_Auxiliarities
+Hilbert_Space_Tensor_Product: theory Ordinary_Differential_Equations.Cones
+Hilbert_Space_Tensor_Product: theory Hilbert_Space_Tensor_Product.Positive_Operators
+Hilbert_Space_Tensor_Product: theory Triangle.Triangle 100% (4.303s cumulated time)
+Hilbert_Space_Tensor_Product: theory With_Type.With_Type 100% (1.493s cumulated time)
+Hilbert_Space_Tensor_Product: theory Hilbert_Space_Tensor_Product.Weak_Operator_Topology
+Hilbert_Space_Tensor_Product: theory Hilbert_Space_Tensor_Product.Misc_Tensor_Product 100% (29.270s cumulated time)
+Hilbert_Space_Tensor_Product: theory Hilbert_Space_Tensor_Product.Eigenvalues
+Hilbert_Space_Tensor_Product: theory Hilbert_Space_Tensor_Product.Compact_Operators
+Hilbert_Space_Tensor_Product: theory Hilbert_Space_Tensor_Product.Strong_Operator_Topology 100% (4.770s cumulated time)
+Hilbert_Space_Tensor_Product: theory HOL-Library.Lattice_Algebras 100% (8.075s cumulated time)
+Hilbert_Space_Tensor_Product: theory Hilbert_Space_Tensor_Product.Spectral_Theorem
+Hilbert_Space_Tensor_Product: theory Hilbert_Space_Tensor_Product.Trace_Class
+Hilbert_Space_Tensor_Product: theory HOL-Library.Float 100% (14.926s cumulated time)
+Hilbert_Space_Tensor_Product: theory Hilbert_Space_Tensor_Product.Weak_Star_Topology
+Hilbert_Space_Tensor_Product: theory Affine_Arithmetic.Executable_Euclidean_Space 100% (11.477s cumulated time)
+Hilbert_Space_Tensor_Product: theory Hilbert_Space_Tensor_Product.Hilbert_Space_Tensor_Product
+Hilbert_Space_Tensor_Product: theory Ordinary_Differential_Equations.ODE_Auxiliarities 100% (5.491s cumulated time)
+Hilbert_Space_Tensor_Product: theory Hilbert_Space_Tensor_Product.Partial_Trace
+Hilbert_Space_Tensor_Product: theory Hilbert_Space_Tensor_Product.Tensor_Product_Code
+Hilbert_Space_Tensor_Product: theory Hilbert_Space_Tensor_Product.Von_Neumann_Algebras
+Hilbert_Space_Tensor_Product: theory Ordinary_Differential_Equations.Cones 100% (13.394s cumulated time)
+Hilbert_Space_Tensor_Product: theory Hilbert_Space_Tensor_Product.Positive_Operators 100% (17.315s cumulated time)
+Hilbert_Space_Tensor_Product: theory Hilbert_Space_Tensor_Product.Weak_Operator_Topology 100% (9.182s cumulated time)
+Hilbert_Space_Tensor_Product: theory Hilbert_Space_Tensor_Product.Eigenvalues 100% (2.948s cumulated time)
+Hilbert_Space_Tensor_Product: theory Hilbert_Space_Tensor_Product.Misc_Tensor_Product_TTS 100% (12.286s cumulated time)
+Hilbert_Space_Tensor_Product: theory Hilbert_Space_Tensor_Product.Spectral_Theorem 100% (3.938s cumulated time)
+Hilbert_Space_Tensor_Product: theory Hilbert_Space_Tensor_Product.Weak_Star_Topology 100% (8.195s cumulated time)
+Hilbert_Space_Tensor_Product: theory Hilbert_Space_Tensor_Product.Hilbert_Space_Tensor_Product 100% (16.743s cumulated time)
+Hilbert_Space_Tensor_Product: theory Hilbert_Space_Tensor_Product.Partial_Trace 100% (1.830s cumulated time)
+Hilbert_Space_Tensor_Product: theory Hilbert_Space_Tensor_Product.Compact_Operators 100% (14.186s cumulated time)
+Hilbert_Space_Tensor_Product: theory Hilbert_Space_Tensor_Product.Trace_Class 100% (30.134s cumulated time)
+Hilbert_Space_Tensor_Product: theory Hilbert_Space_Tensor_Product.Von_Neumann_Algebras 100% (8.984s cumulated time)
+Hilbert_Space_Tensor_Product: theory Hilbert_Space_Tensor_Product.Tensor_Product_Code 100% (3.901s cumulated time)
+Timing Hilbert_Space_Tensor_Product (4 threads, 75.426s elapsed time, 194.243s cpu time, 16.251s GC time, factor 2.58)
+Finished Hilbert_Space_Tensor_Product (0:01:32 elapsed time, 0:03:43 cpu time, factor 2.42)
+Building Registers ...
+Registers: theory HOL-Library.Type_Length
+Registers: theory Registers.Axioms
+Registers: theory HOL-Library.Z2
+Registers: theory Registers.Axioms_Classical
+Registers: theory Registers.Laws
+Registers: theory Registers.Laws_Classical
+Registers: theory Registers.Misc
+Registers: theory HOL-Library.Word
+Registers: theory Registers.Axioms_Complement
+Registers: theory Registers.Laws_Complement
+Registers: theory Registers.Axioms 100% (0.236s cumulated time)
+Registers: theory HOL-Library.Z2 100% (0.631s cumulated time)
+Registers: theory Registers.Quantum
+Registers: theory Registers.Axioms_Quantum
+Registers: theory Registers.Axioms_Classical 100% (4.062s cumulated time)
+Registers: theory Registers.Classical_Extra
+Registers: theory Registers.Laws 100% (4.153s cumulated time)
+Registers: theory Registers.Axioms_Complement 100% (0.310s cumulated time)
+Registers: theory Registers.Laws_Classical 100% (4.689s cumulated time)
+Registers: theory HOL-Library.Type_Length 100% (1.029s cumulated time)
+Registers: theory Registers.Laws_Quantum
+Registers: theory Registers.Laws_Complement 100% (4.668s cumulated time)
+Registers: theory Registers.Quantum_Extra
+Registers: theory Registers.Misc 100% (5.680s cumulated time)
+Registers: theory Registers.Axioms_Complement_Quantum
+Registers: theory Registers.QHoare
+Registers: theory Registers.Teleport
+Registers: theory Registers.Laws_Complement_Quantum
+Registers: theory Registers.Quantum_Extra2
+Registers: theory Registers.Check_Autogenerated_Files
+Registers: theory Registers.Pure_States
+Registers: theory Registers.Check_Autogenerated_Files 100% (5.817s cumulated time)
+Registers: theory HOL-Library.Word 100% (31.228s cumulated time)
+Registers: theory Registers.Axioms_Quantum 100% (13.385s cumulated time)
+Registers: theory Registers.Classical_Extra 100% (18.705s cumulated time)
+Registers: theory Registers.Laws_Quantum 100% (5.922s cumulated time)
+Registers: theory Registers.Quantum 100% (111.802s cumulated time)
+Registers: theory Registers.Quantum_Extra 100% (2.739s cumulated time)
+Registers: theory Registers.QHoare 100% (1.479s cumulated time)
+Registers: theory Registers.Axioms_Complement_Quantum 100% (6.037s cumulated time)
+Registers: theory Registers.Laws_Complement_Quantum 100% (3.993s cumulated time)
+Registers: theory Registers.Quantum_Extra2 100% (0.945s cumulated time)
+Registers: theory Registers.Pure_States 100% (5.802s cumulated time)
+Registers: theory Registers.Teleport 100% (15.309s cumulated time)
+Timing Registers (4 threads, 73.010s elapsed time, 219.474s cpu time, 18.095s GC time, factor 3.01)
+Finished Registers (0:01:29 elapsed time, 0:04:06 cpu time, factor 2.77)
+Building Compressed_Oracles ...
+Compressed_Oracles: theory Pure-ex.Guess
+Compressed_Oracles: theory HOL-Computational_Algebra.Field_as_Ring
+Compressed_Oracles: theory Compressed_Oracles.Misc_Compressed_Oracle
+Compressed_Oracles: theory Sturm_Sequences.Misc_Polynomial
+Compressed_Oracles: theory Sturm_Sequences.Sturm_Library
+Compressed_Oracles: theory Sturm_Sequences.Sturm_Theorem
+Compressed_Oracles: theory Pure-ex.Guess 100% (0.087s cumulated time)
+Compressed_Oracles: theory Sturm_Sequences.Sturm_Library 100% (0.060s cumulated time)
+Compressed_Oracles: theory Compressed_Oracles.Function_At
+Compressed_Oracles: theory Sturm_Sequences.Sturm_Method
+Compressed_Oracles: theory Sturm_Sequences.Sturm
+Compressed_Oracles: theory Compressed_Oracles.CO_Operations
+Compressed_Oracles: theory Compressed_Oracles.Aux_Sturm_Calculation
+Compressed_Oracles: theory Compressed_Oracles.Invariant_Preservation
+Compressed_Oracles: theory Sturm_Sequences.Sturm 100% (0.084s cumulated time)
+Compressed_Oracles: theory Compressed_Oracles.Compressed_Oracle_Is_RO
+Compressed_Oracles: theory Sturm_Sequences.Misc_Polynomial 100% (8.188s cumulated time)
+Compressed_Oracles: theory HOL-Computational_Algebra.Field_as_Ring 100% (1.580s cumulated time)
+Compressed_Oracles: theory Compressed_Oracles.CO_Invariants
+Compressed_Oracles: theory Compressed_Oracles.Oracle_Programs
+Compressed_Oracles: theory Compressed_Oracles.Find_Zero
+Compressed_Oracles: theory Compressed_Oracles.Collision
+Compressed_Oracles: theory Compressed_Oracles.Misc_Compressed_Oracle 100% (12.324s cumulated time)
+Compressed_Oracles: theory Sturm_Sequences.Sturm_Theorem 100% (16.190s cumulated time)
+Compressed_Oracles: theory Compressed_Oracles.Function_At 100% (3.200s cumulated time)
+Compressed_Oracles: theory Sturm_Sequences.Sturm_Method 100% (4.440s cumulated time)
+Compressed_Oracles: theory Compressed_Oracles.Aux_Sturm_Calculation 100% (2.004s cumulated time)
+Compressed_Oracles: theory Compressed_Oracles.Invariant_Preservation 100% (21.595s cumulated time)
+Compressed_Oracles: theory Compressed_Oracles.CO_Operations 100% (16.771s cumulated time)
+Compressed_Oracles: theory Compressed_Oracles.Compressed_Oracle_Is_RO 100% (1.867s cumulated time)
+Compressed_Oracles: theory Compressed_Oracles.CO_Invariants 100% (27.351s cumulated time)
+Compressed_Oracles: theory Compressed_Oracles.Oracle_Programs 100% (10.003s cumulated time)
+Compressed_Oracles: theory Compressed_Oracles.Find_Zero 100% (4.372s cumulated time)
+Compressed_Oracles: theory Compressed_Oracles.Collision 100% (6.910s cumulated time)
+Timing Compressed_Oracles (4 threads, 39.882s elapsed time, 111.800s cpu time, 12.396s GC time, factor 2.80)
+Finished Compressed_Oracles (0:00:54 elapsed time, 0:02:14 cpu time, factor 2.49)
+Building FRCCR_QROM ...
+FRCCR_QROM: theory FRCCR_QROM.Find_Set
+FRCCR_QROM FAILED (see also "isabelle build_log -H Error FRCCR_QROM")
+*** Failed to finish proof (line 356 of "~/build/frccr/Find_Set.thy"):
+*** goal (1 subgoal):
+***  1. ⋀h aa ba.
+***        ⟦ba ∉ S; ba + h aa + h aa ∈ S⟧
+***        ⟹ False
+*** At command "by" (line 356 of "~/build/frccr/Find_Set.thy")
+*** Failed to finish proof (line 31 of "~/build/frccr/Find_Set.thy"):
+*** goal (1 subgoal):
+***  1. ⋀xa D xb xc.
+***        ⟦⋀D. Some ` S ∩ D ` (- {x}) = {} ⟹
+***             ∃xa. xa x = None ∧
+***                  Some ` S ∩ range xa = {} ∧ (∀x'. x' ≠ x ⟶ D x' = xa x');
+***         xa x = None; Some ` S ∩ range xa = {}; ∀x'. x' ≠ x ⟶ D x' = xa x';
+***         xb ∈ S; Some xb = xa xc⟧
+***        ⟹ xc = x
+*** At command "by" (line 31 of "~/build/frccr/Find_Set.thy")
+*** Failed to finish proof (line 407 of "~/build/frccr/Find_Set.thy"):
+*** goal (1 subgoal):
+***  1. S = {} ∨
+***     (5 * real (query_count program) + 5)⇧2 =
+***     25 *
+***     (real (query_count program) +
+***      1)⇧2
+*** At command "by" (line 407 of "~/build/frccr/Find_Set.thy")
+Unfinished session(s): FRCCR_QROM
+
+Finished at Fri Dec 11 20:44:04 GMT 2026
+0:26:33 elapsed time, 1:11:49 cpu time, factor 2.70
+exit 1

@@ -1,0 +1,6 @@
+Running FRCCR_Events ...
+FRCCR_Events: theory FRCCR_Events.Events
+Timing FRCCR_Events (2 threads, 26.116s elapsed time, 15.774s cpu time, 2.271s GC time, factor 0.60)
+Finished FRCCR_Events (0:00:46 elapsed time, 0:00:18 cpu time, factor 0.40)
+Finished at Mon Dec 14 06:57:28 GMT-5 2026
+0:02:00 elapsed time, 0:00:18 cpu time, factor 0.15

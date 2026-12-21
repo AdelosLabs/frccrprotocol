@@ -1,0 +1,18 @@
+== DCOM=8
+run 0: final  committed 2152 ms  revealed 6040 ms  final 6522 ms   start@0 committed@2152 waiting@2629 revealed@6040 done@6522
+run 1: final  committed 1856 ms  revealed 4919 ms  final 5402 ms   start@0 committed@1856 waiting@2334 revealed@4919 done@5402
+run 2: final  committed 2004 ms  revealed 5273 ms  final 5754 ms   start@0 committed@2004 waiting@2492 revealed@5273 done@5754
+run 3: final  committed 1855 ms  revealed 5167 ms  final 5644 ms   start@0 committed@1855 waiting@2345 revealed@5167 done@5644
+run 4: final  committed 2027 ms  revealed 5481 ms  final 5959 ms   start@0 committed@2027 waiting@2503 revealed@5481 done@5959
+run 5: final  committed 2373 ms  revealed 5738 ms  final 6219 ms   start@0 committed@2373 waiting@2856 revealed@5738 done@6219
+run 6: final  committed 2114 ms  revealed 5185 ms  final 5662 ms   start@0 committed@2114 waiting@2595 revealed@5185 done@5662
+median of 7 (dcom 8, poll 200 ms): commit landed 2027 ms, window to reveal 3312 ms, reveal to final 481 ms, total 5754 ms
+== DCOM=4
+run 0: final  committed 2131 ms  revealed 4570 ms  final 5105 ms   start@0 committed@2131 waiting@2613 revealed@4570 done@5105
+run 1: final  committed 1917 ms  revealed 4056 ms  final 4544 ms   start@0 committed@1917 waiting@2398 revealed@4056 done@4544
+run 2: final  committed 1397 ms  revealed 3533 ms  final 4031 ms   start@0 committed@1397 waiting@1922 revealed@3533 done@4031
+run 3: final  committed 1873 ms  revealed 4139 ms  final 4622 ms   start@0 committed@1873 waiting@2353 revealed@4139 done@4622
+run 4: final  committed 1886 ms  revealed 3929 ms  final 4415 ms   start@0 committed@1886 waiting@2371 revealed@3929 done@4415
+run 5: final  committed 1643 ms  revealed 4256 ms  final 4736 ms   start@0 committed@1643 waiting@2126 revealed@4256 done@4736
+run 6: final  committed 2170 ms  revealed 4199 ms  final 4685 ms   start@0 committed@2170 waiting@2649 revealed@4199 done@4685
+median of 7 (dcom 4, poll 200 ms): commit landed 1886 ms, window to reveal 2139 ms, reveal to final 486 ms, total 4622 ms

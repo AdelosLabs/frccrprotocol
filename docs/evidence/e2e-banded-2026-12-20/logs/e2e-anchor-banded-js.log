@@ -1,0 +1,76 @@
+payer funded; program 678bTbvbirVyS7wgcpARR2jkMN4B2bjoBPujw6MoVgLe ; wallet: Wallet
+PASS  S1 an owner with only a key moves funds  (committed>waiting>revealed>waiting>done)
+PASS  S2 two devices, two requests: both execute
+PASS  S3 two devices, same request: executes exactly once
+PASS  S4 a full window of junk costs one attempt, not the account  (revealed at attempt 1)
+PASS  S4 the junk deposits went to the account  (vault gained 7000000 incl. owner deposit)
+PASS  S5 with the leaked secret, a new commitment in the same attempt is refused  ({"InstructionError":[0,{"Custom":6004}]})
+PASS  S5 and it opens nothing it did not commit  ({"InstructionError":[0,{"Custom":6010}]})
+PASS  S5 after the attempt dies, replaying the owner's reveal is refused  ({"InstructionError":[0,{"Custom":6003}]})
+PASS  S5 the old secret does not work on the next attempt  ({"InstructionError":[0,{"Custom":6009}]})
+PASS  S5 the owner's request still executes, the attacker gets nothing
+
+10 passed, 0 failed
+group S1,S2,S4,S5 exit 0
+payer funded; program 678bTbvbirVyS7wgcpARR2jkMN4B2bjoBPujw6MoVgLe ; wallet: Wallet
+PASS  S6 a reveal with a swapped destination account is refused  ({"InstructionError":[0,{"Custom":6014}]})
+PASS  S6 and the committed destination is paid
+PASS  S7 the account signs a CPI (SPL Memo) through its PDA
+PASS  S10 a reveal right after the close, with no finality witness, is refused  ({"InstructionError":[0,{"Custom":6018}]})
+PASS  S10 a witness that is not a vote account is refused  ({"InstructionError":[0,{"Custom":6017}]})
+PASS  S10 real vote accounts whose root is still before the close are refused  ({"InstructionError":[0,{"Custom":6018}]})
+PASS  S10 once the close is final, the owner's reveal (with witnesses) executes
+PASS  S11 a batch of three actions executes under one commit and one reveal  (3 transactions touched the account)
+PASS  S11 the relayer tip covers the relayer's fees and deposit  (relayer net 990000 lamports)
+
+9 passed, 0 failed
+group S6,S7,S10,S11 exit 0
+payer funded; program 678bTbvbirVyS7wgcpARR2jkMN4B2bjoBPujw6MoVgLe ; wallet: Wallet
+PASS  S12 the session key moves funds in one transaction each, within its cap
+PASS  S12 beyond its cap the session key is refused  ({"InstructionError":[0,{"Custom":6021}]})
+PASS  S12 after the hash-only key revokes it, the session key is refused  ({"InstructionError":[0,{"Custom":6019}]})
+PASS  S12 an expired session key is refused  ({"InstructionError":[0,{"Custom":6020}]})
+PASS  S13 a Falcon session key derived from the owner key is the same on every device
+PASS  S13 the Falcon session key moves funds in one transaction  (219009 CU, 2034 bytes )
+PASS  S13 a used signature cannot be replayed  ({"InstructionError":[0,{"Custom":6022}]})
+PASS  S13 an old signature under the next counter does not verify  ({"InstructionError":[0,{"Custom":6023}]})
+PASS  S13 the raw public key in place of the prepared key is refused  ({"InstructionError":[0,{"Custom":6019}]})
+PASS  S13 a prepared key one bit off the granted one is refused  ({"InstructionError":[0,{"Custom":6019}]})
+PASS  S13 a relayer cannot change the amount  ({"InstructionError":[0,{"Custom":6023}]})
+PASS  S13 the next transfer, signed for its counter, goes through
+PASS  S13 beyond its cap the Falcon session key is refused  ({"InstructionError":[0,{"Custom":6021}]})
+PASS  S13 no ed25519 signer can use a Falcon session  ({"InstructionError":[0,{"Custom":6019}]})
+PASS  S13 after the hash-only key revokes it, the Falcon session key is refused  ({"InstructionError":[0,{"Custom":6019}]})
+PASS  S13 regranting the same key does not revive old signatures (the counter never resets)  (seq 2)
+PASS  S14 two pipelined requests both execute, in four transactions instead of five  (4 transactions touched the account; second request waiting>revealed>waiting>done)
+PASS  S15 a relayer can make a reveal fail by starving it of compute  ({"InstructionError":[0,"ProgramFailedToComplete"]})
+PASS  S15 a commit placed before the reveal is refused, and takes the reveal down with it  ({"InstructionError":[0,{"Custom":6004}]})
+PASS  S15 a commit appended after the reveal opens the next window; the committed action executes exactly  (vault 0>1)
+PASS  S15 the owner's next request still executes in the window the relayer opened
+
+21 passed, 0 failed
+group S12,S13,S14,S15 exit 0
+payer funded; program 678bTbvbirVyS7wgcpARR2jkMN4B2bjoBPujw6MoVgLe ; wallet: Wallet
+PASS  S16 a provider that drops transactions cannot stop a wallet that also broadcasts elsewhere  (2 transactions dropped by the provider; committed>waiting>revealed>waiting>done)
+PASS  S17 a burned attempt is noticed and reported  ({"burns":1,"i":0,"j":1,"fee":10000})
+PASS  S17 the request still executes, and the reveal after the burn pays a priority fee  (fee 10000 micro-lamports/CU, last transaction paid 7030 lamports)
+PASS  S17 a finished request restores the starting fee  (fee 0)
+PASS  S18 the opening commitment pays M deposits, the next one pays one  (opener 2000000, second 1000000 lamports)
+
+5 passed, 0 failed
+group S16,S17,S18 exit 0
+payer funded; program 678bTbvbirVyS7wgcpARR2jkMN4B2bjoBPujw6MoVgLe ; wallet: Wallet
+PASS  S19 a Solo reveal with another program beside it is refused  ({"InstructionError":[0,{"Custom":6024}]})
+PASS  S19 a Solo reveal with a commitment beside it is refused  ({"InstructionError":[0,{"Custom":6024}]})
+PASS  S19 alone (with a priority fee) it executes
+PASS  S19 the wallet runs a Solo request end to end, without pipelining beside it  (committed>waiting>revealed>waiting>done)
+PASS  S20 the opening transaction fills the window with the owner's digests  (4 of 4 places, account gained 7000000)
+PASS  S20 a commitment made with the leaked secret finds no place  ({"InstructionError":[0,{"Custom":6006}]})
+PASS  S20 the owner's request still executes, the attacker gets nothing  (waiting>revealed>waiting>done)
+PASS  S8 burning every attempt moves the account to recovery, not to the attacker  (mode 1)
+PASS  S9 the recovery key cannot move funds  ({"InstructionError":[0,{"Custom":6013}]})
+PASS  S8 recovery rotates to new keys
+PASS  S8 the new main key works
+
+11 passed, 0 failed
+group S19,S20,S8 exit 0

@@ -1,0 +1,24 @@
+*** Failed to finish proof (line 356 of "~/build/frccr/Find_Set.thy"):
+*** goal (1 subgoal):
+***  1. ⋀h aa ba.
+***        ⟦ba ∉ S; ba + h aa + h aa ∈ S⟧
+***        ⟹ False
+*** At command "by" (line 356 of "~/build/frccr/Find_Set.thy")
+*** Failed to finish proof (line 31 of "~/build/frccr/Find_Set.thy"):
+*** goal (1 subgoal):
+***  1. ⋀xa D xb xc.
+***        ⟦⋀D. Some ` S ∩ D ` (- {x}) = {} ⟹
+***             ∃xa. xa x = None ∧
+***                  Some ` S ∩ range xa = {} ∧ (∀x'. x' ≠ x ⟶ D x' = xa x');
+***         xa x = None; Some ` S ∩ range xa = {}; ∀x'. x' ≠ x ⟶ D x' = xa x';
+***         xb ∈ S; Some xb = xa xc⟧
+***        ⟹ xc = x
+*** At command "by" (line 31 of "~/build/frccr/Find_Set.thy")
+*** Failed to finish proof (line 407 of "~/build/frccr/Find_Set.thy"):
+*** goal (1 subgoal):
+***  1. S = {} ∨
+***     (5 * real (query_count program) + 5)⇧2 =
+***     25 *
+***     (real (query_count program) +
+***      1)⇧2
+*** At command "by" (line 407 of "~/build/frccr/Find_Set.thy")

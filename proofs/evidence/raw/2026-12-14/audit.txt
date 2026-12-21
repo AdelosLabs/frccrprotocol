@@ -1,0 +1,28 @@
+== clippy: the engine under its lint wall (no unsafe, unwrap, unchecked indexing or narrowing casts)
+  PASS  frccr-engine
+== tests: core, wallet, engine (unit, vectors, differential against @solana/kit)
+  PASS  frccr-core (14 tests)
+  PASS  frccr-wallet (11 tests)
+  PASS  frccr-engine (21 tests)
+== Falcon verifier: frccr-fnvrfy against fn-dsa and FIPS 202, and the shared session vectors
+  PASS  frccr-fnvrfy (6 tests)
+  PASS  frccr-falcon (3 tests)
+  PASS  linearity (exhaustive, release)
+  PASS  decoder (exhaustive, release)
+  PASS  WebAssembly wallet on vectors/falcon-v3.json
+  PASS  Isabelle: butterfly congruences
+  PASS  Isabelle: event inclusion (game step G6)
+== semgrep: this repository's rules (provider URLs, secrets in strings, unwrap on untrusted data)
+  PASS  no findings, no rule errors
+  PASS  control: 8 findings in the deliberately bad file (8 expected)
+== semgrep: public Rust rules
+  PASS  no findings
+== dependencies: RustSec (cargo audit), OSV (osv-scanner), policy (cargo deny)
+  PASS  cargo audit (2 accepted advisories, reasons in deny.toml)
+  PASS  osv-scanner (only the 2 accepted advisories)
+  PASS  cargo deny (advisories, bans, licences, sources)
+== secrets: gitleaks over git history and over files git would pick up
+  PASS  history
+  PASS  untracked files not ignored
+  PASS  control: a fake keypair is caught
+AUDIT PASS

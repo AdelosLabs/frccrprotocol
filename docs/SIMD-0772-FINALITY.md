@@ -1,0 +1,50 @@
+# The finality guard and SIMD-0772
+
+Status: plan, 20 December 2026. SIMD-0772 is a draft (ready for review on 16 December 2026, not yet approved by Anza
+or Firedancer, no activation date).
+
+## What the guard does today
+
+A reveal releases the attempt's secret, so the program accepts it only once the close of the attempt's window is
+final: some vote account passed as a witness must show a `root_slot` at or past the close
+(`programs/frccr/src/lib.rs`, `vote_root`). Since Alpenglow the runtime writes `root_slot` only when it processes a
+verified finalization certificate. If no witness proves it, the reveal is still accepted `FALLBACK_SLOTS` (32 slots,
+about 13 seconds) after the close, capped at half the reveal phase, so a leader that drops certificates can delay a
+reveal but never freeze the account.
+
+The parser knows three vote-state layouts (V1_14_11, V3, V4). Anything else, and anything truncated or out of range,
+proves nothing (`finality_tests::unknown_or_damaged_layouts_prove_nothing`), so a reveal then waits for the fallback.
+A layout change makes the guard slower, never unsafe.
+
+## What SIMD-0772 changes
+
+SIMD-0772 adds a second vote with ML-DSA-44 over blocks Alpenglow has already finalized. A block counts as
+post-quantum final once validators holding at least 60% of stake sign it, in its epoch and the next. An epoch without
+a proof stops later blocks from counting. The existing votes, and the signatures on transactions, are unchanged.
+
+For FR-CCR this matters in one place. Today's certificates are classical (BLS) signatures. An attacker who can forge
+them could make the runtime believe a slot is final when it is not, and get the owner's wallet to reveal early. The
+wallet's own Rule D (all providers must agree on the finalized view) and the seal (filling the window) already make
+that hard. A post-quantum proof of finality makes it impossible without breaking ML-DSA-44 as well.
+
+## The plan
+
+1. **Now (done).** Keep the guard fail closed: unknown layouts prove nothing, and the fallback is the slow, safe
+   path. Tests pin this down.
+2. **When the format is merged.** Add a second reader for the post-quantum finality record, whatever the accepted
+   SIMD exposes (an account or a sysvar), with the same contract as `vote_root`: return the highest slot it proves,
+   or None. Shared vectors and tests for each malformed case, as for the vote states.
+3. **Policy.** A witness is accepted if *either* reader proves the close final, until the post-quantum proof is live on
+   mainnet for a full epoch. Then the program, through a normal upgrade, requires the post-quantum reader whenever the
+   cluster produces those proofs, and falls back to the 32-slot wait (not to the classical reader) when it does not.
+   Under a quantum adversary the fallback rests only on time, which is the right failure.
+4. **Wallets.** The wallet's release rule (Rule D) moves to "finalized and post-quantum final" in the same release, so
+   both sides of the reveal agree.
+5. **Never.** No reveal is accepted on a classical certificate alone once the post-quantum record is required, and no
+   layout is guessed before it is final.
+
+## What it does not change
+
+SIMD-0772 does not protect account keys (FR-CCR does that with hashes) or the network's liveness, and transactions
+inside a final block are still signed with today's schemes. FR-CCR's authorization never relies on those signatures:
+the fee payer is only a relayer.

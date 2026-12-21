@@ -1,0 +1,7 @@
+  PASS  Tamarin: ledger model, 5 lemmas
+  PASS  Tamarin: EARLY_REVEAL is attacked (no_forgery)
+  PASS  Tamarin: LATE_COMMIT is attacked (no_forgery)
+  PASS  Tamarin: UNFINAL is attacked (no_forgery)
+  PASS  Tamarin: REUSE is attacked (no_forgery)
+  PASS  Tamarin: UNBOUND_RID is attacked (no_forgery)
+  PASS  Tamarin: NO_DEDUP is attacked (at_most_once)

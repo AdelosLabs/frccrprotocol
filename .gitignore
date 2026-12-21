@@ -1,0 +1,6 @@
+target/
+node_modules/
+client/frccr_wasm.wasm
+*.so
+*-keypair.json
+.env*

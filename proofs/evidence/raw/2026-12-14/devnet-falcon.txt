@@ -1,0 +1,10 @@
+payer balance SOL 5.526602289
+register ok vault 4j9kFmw2SCaWJjXg9WKntDyxVakuNv3iJoDUMMXdm7vh
+PASS grant through the hash-only key 8 s 
+PASS a Falcon payment in one transaction 218933 CU, signature Rn8HLRYZXedoSq213SedvL62D7jUCnhGVifWdGzMeVKbPRWMJSE4beG1qa6YJDRyAV29CfnduBY1ZD1mnfkcEPL
+PASS the same signature replayed is refused {"InstructionError":[0,{"Custom":6022}]}
+PASS a relayer changing the amount is refused {"InstructionError":[0,{"Custom":6023}]}
+PASS a prepared key one bit off is refused {"InstructionError":[0,{"Custom":6019}]}
+PASS the next payment under its counter goes through 
+PASS beyond the cap is refused {"InstructionError":[0,{"Custom":6021}]}
+7 of 7 passed

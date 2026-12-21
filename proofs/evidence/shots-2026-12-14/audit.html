@@ -1,0 +1,38 @@
+<!doctype html><meta charset=utf-8><style>
+body{margin:0;background:#e9e7e1;font-family:ui-monospace,"JetBrains Mono",Menlo,monospace;padding:28px}
+.win{background:#15171b;border-radius:10px;box-shadow:0 8px 30px #0003;overflow:hidden;max-width:1140px}
+.bar{background:#24272d;color:#a9adb5;font-size:13px;padding:10px 14px;display:flex;gap:8px;align-items:center}
+.dot{width:11px;height:11px;border-radius:50%;background:#555a63}
+.t{margin-left:10px}
+pre{margin:0;padding:18px 20px;color:#d8dbe0;font-size:13.5px;line-height:1.5;white-space:pre-wrap;word-break:break-word}
+.p{color:#7fb4ff} .ok{color:#8fd19e} .bad{color:#f08c8c}
+</style><div class=win><div class=bar><span class=dot></span><span class=dot></span><span class=dot></span><span class=t>Full audit (lint, tests, Falcon verifier, Kani, semgrep, deps, secrets)</span></div>
+<pre><span class=p>~/frccr$ </span>bash tools/audit/run.sh
+== clippy: the engine under its lint wall (no unsafe, unwrap, unchecked indexing or narrowing casts)
+  PASS  frccr-engine
+== tests: core, wallet, engine (unit, vectors, differential against @solana/kit)
+  PASS  frccr-core (14 tests)
+  PASS  frccr-wallet (11 tests)
+  PASS  frccr-engine (21 tests)
+== Falcon verifier: frccr-fnvrfy against fn-dsa and FIPS 202, and the shared session vectors
+  PASS  frccr-fnvrfy (6 tests)
+  PASS  frccr-falcon (3 tests)
+  PASS  linearity (exhaustive, release)
+  PASS  decoder (exhaustive, release)
+  PASS  WebAssembly wallet on vectors/falcon-v3.json
+  PASS  Isabelle: butterfly congruences
+  PASS  Isabelle: event inclusion (game step G6)
+== semgrep: this repository&#x27;s rules (provider URLs, secrets in strings, unwrap on untrusted data)
+  PASS  no findings, no rule errors
+  PASS  control: 8 findings in the deliberately bad file (8 expected)
+== semgrep: public Rust rules
+  PASS  no findings
+== dependencies: RustSec (cargo audit), OSV (osv-scanner), policy (cargo deny)
+  PASS  cargo audit (2 accepted advisories, reasons in deny.toml)
+  PASS  osv-scanner (only the 2 accepted advisories)
+  PASS  cargo deny (advisories, bans, licences, sources)
+== secrets: gitleaks over git history and over files git would pick up
+  PASS  history
+  PASS  untracked files not ignored
+  PASS  control: a fake keypair is caught
+AUDIT PASS</pre></div>

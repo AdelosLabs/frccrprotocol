@@ -1,0 +1,6 @@
+session FRCCR_Banded in "." = HOL +
+  description "The banded attempt tree (docs/SKEWED-TREE.md): a path that reaches the honest root either finds an
+    H2 collision or carries the honest head, for every band attempt and for the tail."
+  options [timeout = 600]
+  theories
+    Banded

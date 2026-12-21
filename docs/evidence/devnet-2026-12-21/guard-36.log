@@ -1,0 +1,40 @@
+payer funded; program 678bTbvbirVyS7wgcpARR2jkMN4B2bjoBPujw6MoVgLe
+PASS  G1a from no policy, setting one executes at once
+PASS  G1b a transfer inside the cap executes
+PASS  G1c a transfer over the cap is held, not paid
+PASS  G1e the held action cannot execute before its hold is over  ({"InstructionError":[0,{"Custom":6031}]}; slot 535479595, mature 535479980)
+PASS  G1d a second outside-policy action is refused while one is held  (6029)
+PASS  G1f other bytes are not the held action  (6030)
+PASS  G1g after the hold anyone executes it
+PASS  G1h loosening the policy is held too
+PASS  G2a the main key vetoes the held action and retires its attempt
+PASS  G2b a vetoed action never executes
+PASS  G2c the owner carries on after a veto
+PASS  G3a the recovery key vetoes and locks
+PASS  G3b while locked even a small transfer is held
+PASS  G3c and a held action cannot mature while locked
+PASS  G4a guardians, duress and policy set in one batch
+PASS  G4b a guardian vetoes, and pays the account the veto deposit
+PASS  G4c the same chain value never vetoes twice
+PASS  G4d the next value down the chain does
+PASS  G5 the duress code vetoes and locks
+PASS  G6a an heir must wait at least as long as a recovery claim  (6011)
+PASS  G6b the heir starts the wait
+PASS  G6c any action by the owner cancels the claim
+PASS  G6d the heir cannot finish before the wait
+PASS  G6e after the wait the heir receives the balance above rent and the account freezes
+PASS  G7a a device acts with its own branch
+PASS  G7b the main key is unaffected
+PASS  G7c a revoked device can no longer act
+PASS  G8a an action inside its committed range executes
+PASS  G8b an action whose effect leaves the range reverts whole  (6036)
+PASS  G9a a Winternitz session is granted and records its cell  (tree built in 30294 ms)
+PASS  G9b a hash-only quick payment lands in one transaction  (111936 CU)
+PASS  G9c the same counter never pays twice
+PASS  G9d a changed signature is refused
+PASS  G9e the next leaf pays the next payment
+PASS  G9f the session cap holds
+PASS  G10 a queue of three executes in order, each later commitment riding in the reveal before it  (13326 ms; logs committed>waiting>revealed>done | waiting>revealed>done | waiting>revealed>done)
+
+36/36 passed
+exit 0

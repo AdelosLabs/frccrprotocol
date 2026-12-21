@@ -1,0 +1,27 @@
+session FRCCR_QROM = Compressed_Oracles +
+  options [timeout = 1200]
+  theories
+    Find_Set
+    Finalized_Target
+    Stopped_Target
+
+session FRCCR_Life in next = FRCCR_QROM +
+  options [timeout = 300]
+  theories
+    Lifetime
+    Key_Hybrid
+    Key_Sqrt
+    Exposure
+    Exposure_Bridge
+    Routing
+    Safety
+    Liveness
+    Branch_Local
+    Game
+    Key_Mult
+    Key_Additive
+
+session FRCCR_Log in log = HOL +
+  options [timeout = 300]
+  theories
+    Request_Log

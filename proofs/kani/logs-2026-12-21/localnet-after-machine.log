@@ -1,0 +1,20 @@
+SESSION: seed 1: 40 events, 16 accepted, 23 refused; moved 0, model out 0, granted 22000001
+SESSION: PASS program and model agree
+G1: PASS  G1b a transfer inside the cap executes
+G1: PASS  G1c a transfer over the cap is held, not paid
+G1: PASS  G1e the held action cannot execute before its hold is over  ({"InstructionError":[0,{"Custom":6031}]}; slot 244, mature 612)
+G1: PASS  G1d a second outside-policy action is refused while one is held  (6029)
+G1: PASS  G1f other bytes are not the held action  (6030)
+G1: PASS  G1g after the hold anyone executes it
+G1: PASS  G1h loosening the policy is held too
+G1: 8/8 passed
+G3: PASS  G3a the recovery key vetoes and locks
+G3: PASS  G3b while locked even a small transfer is held
+G3: PASS  G3c and a held action cannot mature while locked
+G3: 3/3 passed
+G6: PASS  G6a an heir must wait at least as long as a recovery claim  (6011)
+G6: PASS  G6b the heir starts the wait
+G6: PASS  G6c any action by the owner cancels the claim
+G6: PASS  G6d the heir cannot finish before the wait
+G6: PASS  G6e after the wait the heir receives the balance above rent and the account freezes
+G6: 5/5 passed

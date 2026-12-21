@@ -1,0 +1,102 @@
+Started at Mon Dec 14 09:30:53 GMT 2026 (polyml-5.9.2_x86_64_32-linux on vultr)
+ISABELLE_TOOL_JAVA_OPTIONS="-Djava.awt.headless=true -Xms512m -Xmx6g -Xss16m"
+ISABELLE_BUILD_OPTIONS=""
+
+ML_PLATFORM="x86_64_32-linux"
+ML_HOME="/root/build/Isabelle2026/contrib/polyml-5.9.2-6/x86_64_32-linux"
+ML_SYSTEM="polyml-5.9.2"
+ML_OPTIONS="--minheap 500 --enablegcsharing"
+
+Session Pure/Pure
+Session FOL/FOL
+Session Pure/Pure-Examples
+Session Pure/Pure-ex
+Session Misc/Tools
+Session HOL/HOL (main)
+Session AFP/Cauchy
+Session AFP/Sqrt_Babylonian
+Session HOL/HOL-Cardinals (timing)
+Session HOL/HOL-Library (main timing)
+Session AFP/Binomial-Heaps
+Session AFP/Finger-Trees
+Session HOL/HOL-Combinatorics (main timing)
+Session HOL/HOL-Computational_Algebra (main timing)
+Session HOL/HOL-Examples
+Session HOL/HOL-Number_Theory (main timing)
+Session HOL/HOL-Algebra (main timing)
+Session HOL/HOL-Decision_Procs (timing)
+Session AFP/VectorSpace
+Session AFP/Polynomial_Interpolation
+Session AFP/Sturm_Sequences
+Session HOL/HOL-Imperative_HOL (timing)
+Session HOL/HOL-ex (timing)
+Session AFP/Pell
+Session HOL/HOL-Real_Asymp
+Session HOL/HOL-Analysis (main timing)
+Session HOL/HOL-Eisbach
+Session AFP/Automatic_Refinement
+Session AFP/Refine_Monadic
+Session HOL/HOL-Probability (main timing)
+Session AFP/Probabilistic_Prime_Tests
+Session AFP/Rank_Nullity_Theorem
+Session AFP/Gauss_Jordan
+Session AFP/Triangle
+Session HOL/HOL-Types_To_Sets
+Session AFP/Banach_Steinhaus
+Session AFP/List-Index
+Session AFP/Partial_Function_MR
+Session AFP/Regular-Sets
+Session AFP/Abstract-Rewriting
+Session AFP/Matrix
+Session AFP/Trie
+Session AFP/Word_Lib
+Session AFP/Native_Word
+Session AFP/Collections
+Session AFP/Deriving
+Session AFP/Containers
+Session AFP/Show
+Session AFP/Affine_Arithmetic
+Session AFP/Ordinary_Differential_Equations
+Session AFP/Polynomial_Factorization
+Session AFP/Jordan_Normal_Form
+Session AFP/Real_Impl
+Session AFP/Mersenne_Primes
+Session AFP/With_Type
+Session AFP/Wlog
+Session AFP/Complex_Bounded_Operators
+Session AFP/Hilbert_Space_Tensor_Product
+Session AFP/Registers
+Session AFP/Compressed_Oracles
+Session Unsorted/FRCCR_QROM
+Session Unsorted/FRCCR_Life
+Building FRCCR_Life ...
+FRCCR_Life: theory FRCCR_Life.Liveness
+FRCCR_Life: theory FRCCR_Life.Lifetime
+FRCCR_Life: theory FRCCR_Life.Key_Hybrid
+FRCCR_Life: theory FRCCR_Life.Exposure
+FRCCR_Life: theory FRCCR_Life.Key_Sqrt
+FRCCR_Life: theory FRCCR_Life.Lifetime 100% (3.751s cumulated time)
+FRCCR_Life: theory FRCCR_Life.Liveness 100% (0.837s cumulated time)
+FRCCR_Life: theory FRCCR_Life.Exposure_Bridge
+FRCCR_Life: theory FRCCR_Life.Key_Hybrid 100% (4.799s cumulated time)
+FRCCR_Life: theory FRCCR_Life.Key_Sqrt 100% (1.041s cumulated time)
+FRCCR_Life: theory FRCCR_Life.Exposure 100% (2.122s cumulated time)
+FRCCR_Life: theory FRCCR_Life.Branch_Local
+FRCCR_Life: theory FRCCR_Life.Routing
+FRCCR_Life: theory FRCCR_Life.Safety
+FRCCR_Life: theory FRCCR_Life.Exposure_Bridge 100% (4.521s cumulated time)
+FRCCR_Life: theory FRCCR_Life.Routing 100% (0.734s cumulated time)
+FRCCR_Life: theory FRCCR_Life.Key_Mult
+FRCCR_Life: theory FRCCR_Life.Game
+FRCCR_Life: theory FRCCR_Life.Branch_Local 100% (1.941s cumulated time)
+FRCCR_Life: theory FRCCR_Life.Safety 100% (2.363s cumulated time)
+FRCCR_Life: theory FRCCR_Life.Key_Additive
+FRCCR_Life: theory FRCCR_Life.Game 100% (9.656s cumulated time)
+FRCCR_Life: theory FRCCR_Life.Key_Mult 100% (3.559s cumulated time)
+FRCCR_Life: theory FRCCR_Life.Key_Additive 100% (1.082s cumulated time)
+Timing FRCCR_Life (4 threads, 12.643s elapsed time, 28.612s cpu time, 1.975s GC time, factor 2.26)
+Finished FRCCR_Life (0:00:27 elapsed time, 0:00:50 cpu time, factor 1.84)
+
+Finished at Mon Dec 14 09:31:34 GMT 2026
+0:00:40 elapsed time, 0:00:50 cpu time, factor 1.23
+exit 0

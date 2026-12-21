@@ -1,0 +1,19 @@
+payer funded; program 678bTbvbirVyS7wgcpARR2jkMN4B2bjoBPujw6MoVgLe
+PASS  G6a an heir must wait at least as long as a recovery claim  (6011)
+PASS  G6b the heir starts the wait
+PASS  G6c any action by the owner cancels the claim
+PASS  G6d the heir cannot finish before the wait
+PASS  G6e after the wait the heir receives the balance above rent and the account freezes
+PASS  G7a a device acts with its own branch
+PASS  G7b the main key is unaffected
+PASS  G7c a revoked device can no longer act
+PASS  G8a an action inside its committed range executes
+PASS  G8b an action whose effect leaves the range reverts whole  (6036)
+PASS  G9a a Winternitz session is granted and records its cell  (tree built in 13845 ms)
+PASS  G9b a hash-only quick payment lands in one transaction  (124118 CU)
+PASS  G9c the same counter never pays twice
+PASS  G9d a changed signature is refused
+PASS  G9e the next leaf pays the next payment
+PASS  G9f the session cap holds
+PASS  G10 a queue of three executes in order, each later commitment riding in the reveal before it  (8127 ms; logs committed>waiting>revealed>done | waiting>revealed>done | waiting>revealed>done)
+17/17 passed

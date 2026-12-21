@@ -1,0 +1,38 @@
+deriving 40 payer keys
+     5 s  offered 39  completed 0  failed 0  in flight 39  sent 39  send errors 0
+    10 s  offered 39  completed 0  failed 0  in flight 39  sent 39  send errors 0
+    15 s  offered 39  completed 0  failed 0  in flight 39  sent 39  send errors 0
+    20 s  offered 39  completed 0  failed 0  in flight 39  sent 43  send errors 0
+    25 s  offered 39  completed 39  failed 0  in flight 39  sent 78  send errors 0
+    30 s  offered 39  completed 39  failed 0  in flight 39  sent 78  send errors 0
+    35 s  offered 39  completed 39  failed 0  in flight 39  sent 78  send errors 0
+    40 s  offered 39  completed 48  failed 0  in flight 30  sent 91  send errors 0
+    45 s  offered 39  completed 78  failed 0  in flight 0  sent 117  send errors 0
+    50 s  offered 39  completed 78  failed 0  in flight 0  sent 117  send errors 0
+    55 s  offered 39  completed 78  failed 0  in flight 0  sent 117  send errors 0
+{
+  "blocks_in_span": 89,
+  "blocks_with_our_txs": 27,
+  "completed": 78,
+  "cu_per_block": 36768.88888888889,
+  "failed": 0,
+  "max_payments_in_a_block": 5,
+  "mean_cu_by_kind": {
+    "commit": 2196,
+    "reveal": 10902
+  },
+  "mean_payments_per_paying_block": 4.333333333333333,
+  "mode": "Pipelined",
+  "our_bytes_per_block": 3900.0,
+  "our_tx_per_block": 4.333333333333333,
+  "payments_per_second_over_span": 2.191011235955056,
+  "press_to_final_s": {
+    "n": 78,
+    "p50": 35.197141451,
+    "p95": 35.53001648
+  },
+  "sink_failed": 0,
+  "sink_sent": 117,
+  "skipped_in_span": 0,
+  "span_slots": 89
+}
