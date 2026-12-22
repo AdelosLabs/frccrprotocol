@@ -72,4 +72,17 @@ freezes the address instead of letting the first one win, at the cost of letting
 - The rule in the runtime behind a feature gate, with the cutoff as the activation slot, and a fixed registry address.
 - A decision on what "dead" means for the old key: the prototype does not disable ed25519 signatures from enrolled
   addresses; a real version would refuse them after the cutoff, or the old key could still sign alongside.
-- The same check in the Pinocchio build, the proofs extended to the new signer, and an audit.
+- The cutoff read once, from consensus. The prototype reads `FRCCR_REASSIGN_CUTOFF_SLOT` from the validator's
+  environment on every cross-program call, so two validators with different values would disagree on the same
+  transaction. A real version takes it from the feature's activation slot, the same for everyone.
+- The authority bound to the call, in the runtime. The prototype only checks that the account the entry names is
+  somewhere in the transaction and owned by the calling program, and leaves "this call is for that account" to
+  FR-CCR's own check (`reassign::names`, demo check 5). Any instruction of the same program in that transaction meets
+  the runtime's condition. A real rule should require the named account among the calling instruction's own
+  accounts, so the binding holds whatever the calling program does.
+- The lookup paid for. The patch derives the entry's address with `find_program_address` on each call and charges no
+  compute units for it; a real version charges it like any other syscall work, or takes the entry's address as given
+  and checks it.
+- The same check in the Pinocchio build, the proofs extended to the new signer, and an audit. Theorem 1 and the
+  Tamarin model assume the only signer FR-CCR produces is the account's own PDA; a reassigned signer is a new
+  authority they do not cover yet.
