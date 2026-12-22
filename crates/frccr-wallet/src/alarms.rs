@@ -75,7 +75,7 @@ mod tests {
     #[test]
     fn held_mine_and_not_mine() {
         let mut g = vec![0u8; guard::LEN];
-        guard::apply(&mut g, &Kind::SetPolicy { cap: 1, window: 10, hold: 5, d0: 0, allow: vec![], off: false });
+        guard::apply(&mut g, &Kind::SetPolicy { cap: 1, window: 10, hold: 5, d0: 0, allow: vec![], off: false }).unwrap();
         guard::hold(&mut g, b"tau", 100, 0).unwrap();
         let b = vault_with(&g, 2);
         let a = alarms(&b, &[b"tau".to_vec()]);
@@ -87,8 +87,8 @@ mod tests {
     fn duress_lock_and_guardian() {
         let seed = [3u8; 48];
         let mut g = vec![0u8; guard::LEN];
-        guard::apply(&mut g, &Kind::SetDuress { tip: guard::chain_tip(&seed) });
-        guard::apply(&mut g, &Kind::SetGuardians { tips: [guard::chain_tip(&seed), [0; 48]], deposit: 0 });
+        guard::apply(&mut g, &Kind::SetDuress { tip: guard::chain_tip(&seed) }).unwrap();
+        guard::apply(&mut g, &Kind::SetGuardians { tips: [guard::chain_tip(&seed), [0; 48]], deposit: 0 }).unwrap();
         guard::veto(&mut g, guard::Vetoer::Guardian(0), Some(&guard::chain_credential(&seed, 0).unwrap())).unwrap();
         guard::veto(&mut g, guard::Vetoer::Duress, Some(&guard::chain_credential(&seed, 0).unwrap())).unwrap();
         let a = alarms(&vault_with(&g, 0), &[]);

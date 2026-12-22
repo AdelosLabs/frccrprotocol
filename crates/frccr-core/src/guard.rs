@@ -270,16 +270,21 @@ pub fn release(d: &mut [u8], action_bytes: &[u8], slot: u64, epoch: u32) -> Resu
 pub fn clear_held(d: &mut [u8]) { d[O_HELD..O_HELD_EPOCH + 4].fill(0); }
 
 /// Apply an executed action's guard settings (policy, guardians, duress, heir, devices). Other kinds are untouched.
-pub fn apply(d: &mut [u8], kind: &Kind) {
+/// The decoder already refuses a device index at or above `DEVICES`, and `SetGuardians` carries exactly two tips by
+/// type; the bounds are checked again here, at the write, so that no caller has to be trusted to have decoded first.
+/// An error leaves the instruction to fail, which undoes anything a batch applied before it.
+pub fn apply(d: &mut [u8], kind: &Kind) -> Result<(), GuardError> {
+    if d.len() < LEN { return Err(GuardError::NoDevice); }
     match kind {
         Kind::SetPolicy { cap, window, hold, d0, allow, off } => {
-            if *off { d[O_VER] = 0; return; }
+            if *off { d[O_VER] = 0; return Ok(()); }
             d[O_VER] = 1;
             put_u64(d, O_CAP, *cap); put_u64(d, O_WINDOW, *window); put_u64(d, O_HOLD, *hold); put_u64(d, O_D0, *d0);
             d[O_ALLOW..O_HELD].fill(0);
             for (k, a) in allow.iter().take(crate::MAX_ALLOW).enumerate() { d[O_ALLOW + 32 * k..O_ALLOW + 32 * (k + 1)].copy_from_slice(a); }
         }
         Kind::SetGuardians { tips, deposit } => {
+            const _: () = assert!(O_GUARDIANS + CHAIN_REC * 2 <= O_GUARD_DEPOSIT);
             for (k, t) in tips.iter().enumerate() {
                 let o = O_GUARDIANS + CHAIN_REC * k;
                 d[o..o + N].copy_from_slice(t); put_u32(d, o + N, 0);
@@ -294,14 +299,16 @@ pub fn apply(d: &mut [u8], kind: &Kind) {
             put_u64(d, O_HEIR_WAIT, *wait); put_u64(d, O_HEIR_AT, 0);
         }
         Kind::AddDevice { d: k, root } => {
+            if *k as usize >= DEVICES { return Err(GuardError::NoDevice); }
             let o = O_DEVICES + DEVICE_LEN * *k as usize;
             d[o] = 1; put_u64(d, o + 1, 0); put_u32(d, o + 9, 0); d[o + 13..o + 13 + N].copy_from_slice(root);
         }
-        Kind::RevokeDevice { d: k } => { let o = O_DEVICES + DEVICE_LEN * *k as usize; d[o..o + DEVICE_LEN].fill(0); }
-        Kind::Batch(items) => for it in items { apply(d, it) },
-        Kind::Solo(inner) | Kind::Bound { inner, .. } => apply(d, inner),
+        Kind::RevokeDevice { d: k } => { if *k as usize >= DEVICES { return Err(GuardError::NoDevice); } let o = O_DEVICES + DEVICE_LEN * *k as usize; d[o..o + DEVICE_LEN].fill(0); }
+        Kind::Batch(items) => for it in items { apply(d, it)? },
+        Kind::Solo(inner) | Kind::Bound { inner, .. } => apply(d, inner)?,
         _ => {}
     }
+    Ok(())
 }
 
 /// A rotation starts a new epoch: device branches belong to the old one. A recovery-track rotation clears the whole
@@ -514,7 +521,7 @@ mod tests {
 
     fn policy(cap: u64, window: u64, hold: u64) -> Vec<u8> {
         let mut d = vec![0u8; LEN];
-        apply(&mut d, &Kind::SetPolicy { cap, window, hold, d0: 0, allow: vec![], off: false });
+        apply(&mut d, &Kind::SetPolicy { cap, window, hold, d0: 0, allow: vec![], off: false }).unwrap();
         d
     }
 
@@ -560,7 +567,7 @@ mod tests {
     #[test]
     fn allow_list_and_sessions_count() {
         let mut d = vec![0u8; LEN];
-        apply(&mut d, &Kind::SetPolicy { cap: 1000, window: 50, hold: 20, d0: 0, allow: vec![[1; 32]], off: false });
+        apply(&mut d, &Kind::SetPolicy { cap: 1000, window: 50, hold: 20, d0: 0, allow: vec![[1; 32]], off: false }).unwrap();
         assert_eq!(classify(View(&d), &Kind::Transfer { to: [1; 32], lamports: 5 }, false, 1, &VAULT), Verdict::Execute { out: 5 });
         assert_eq!(classify(View(&d), &Kind::Transfer { to: [2; 32], lamports: 5 }, false, 1, &VAULT), Verdict::Hold);
         let grant = Kind::SessionGrantWots { root: [3; 32], expires_slot: 9, cap: 2000 };
@@ -614,7 +621,7 @@ mod tests {
     fn chains_open_once_each_step() {
         let seed = [5u8; N];
         let mut d = vec![0u8; LEN];
-        apply(&mut d, &Kind::SetGuardians { tips: [chain_tip(&seed), [0; N]], deposit: 77 });
+        apply(&mut d, &Kind::SetGuardians { tips: [chain_tip(&seed), [0; N]], deposit: 77 }).unwrap();
         let x0 = chain_credential(&seed, 0).unwrap();
         assert_eq!(veto(&mut d, Vetoer::Guardian(0), Some(&x0)), Ok(77));
         // the same credential again fails: the tip moved down the chain
@@ -623,7 +630,7 @@ mod tests {
         assert_eq!(veto(&mut d, Vetoer::Guardian(0), Some(&x1)), Ok(77));
         assert_eq!(veto(&mut d, Vetoer::Guardian(1), Some(&x1)), Err(GuardError::BadChain));
         // duress locks
-        apply(&mut d, &Kind::SetDuress { tip: chain_tip(&[6; N]) });
+        apply(&mut d, &Kind::SetDuress { tip: chain_tip(&[6; N]) }).unwrap();
         veto(&mut d, Vetoer::Duress, Some(&chain_credential(&[6; N], 0).unwrap())).unwrap();
         assert!(View(&d).locked());
     }
@@ -632,7 +639,7 @@ mod tests {
     fn heir_claim_wait_and_cancel() {
         let seed = [8u8; N];
         let mut d = vec![0u8; LEN];
-        apply(&mut d, &Kind::SetHeir { to: [4; 32], tip: chain_tip(&seed), wait: 100 });
+        apply(&mut d, &Kind::SetHeir { to: [4; 32], tip: chain_tip(&seed), wait: 100 }).unwrap();
         assert_eq!(heir_due(&d, 1000), Err(GuardError::NoHeir));
         assert_eq!(heir_claim(&mut d, &chain_credential(&seed, 0).unwrap(), 10), Ok(110));
         assert_eq!(heir_due(&d, 109), Err(GuardError::HeirNotDue));
@@ -645,12 +652,12 @@ mod tests {
     #[test]
     fn devices_add_revoke_and_end_with_the_epoch() {
         let mut d = vec![0u8; LEN];
-        apply(&mut d, &Kind::AddDevice { d: 2, root: [9; N] });
+        apply(&mut d, &Kind::AddDevice { d: 2, root: [9; N] }).unwrap();
         assert_eq!(View(&d).device(2), Some((0, 0, [9; N])));
         assert_eq!(device_of(4), Some(2));
-        apply(&mut d, &Kind::RevokeDevice { d: 2 });
+        apply(&mut d, &Kind::RevokeDevice { d: 2 }).unwrap();
         assert_eq!(View(&d).device(2), None);
-        apply(&mut d, &Kind::AddDevice { d: 1, root: [9; N] });
+        apply(&mut d, &Kind::AddDevice { d: 1, root: [9; N] }).unwrap();
         on_rotate(&mut d, false);
         assert_eq!(View(&d).device(1), None);
     }
@@ -701,5 +708,21 @@ mod tests {
         let m = [9u8; 32];
         let sig = wots::sign(&seed, &label, 0, 700, &m);
         assert!(wots_verify(&wots::root(&tree), &label, 0, 700, &m, &sig, &wots::path(&tree, 700)));
+    }
+
+    /// apply() checks device indexes at the write, whoever built the action, and changes nothing when it refuses.
+    #[test]
+    fn apply_refuses_out_of_range_devices() {
+        let mut d = vec![0u8; LEN];
+        apply(&mut d, &Kind::AddDevice { d: 3, root: [7; N] }).unwrap();
+        let before = d.clone();
+        for k in [DEVICES as u8, 9, 255] {
+            assert_eq!(apply(&mut d, &Kind::AddDevice { d: k, root: [1; N] }), Err(GuardError::NoDevice));
+            assert_eq!(apply(&mut d, &Kind::RevokeDevice { d: k }), Err(GuardError::NoDevice));
+            assert_eq!(apply(&mut d, &Kind::Batch(vec![Kind::RevokeDevice { d: k }])), Err(GuardError::NoDevice));
+            assert_eq!(d, before);
+        }
+        // a region shorter than the guard is refused, not indexed
+        assert_eq!(apply(&mut vec![0u8; LEN - 1], &Kind::RevokeDevice { d: 0 }), Err(GuardError::NoDevice));
     }
 }

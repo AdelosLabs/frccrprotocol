@@ -360,7 +360,7 @@ impl<'a> Vault<'a> {
             }
             Ok(())
         })?;
-        guard::apply(self.gm(), kind);
+        guard::apply(self.gm(), kind).map_err(gerr)?;
         if let fr::Kind::Rotate { main_root, rec_root } = strip(kind) {
             self.set_track(fr::TRACK_MAIN, 0, 0, main_root);
             self.set_track(fr::TRACK_RECOVERY, 0, 0, rec_root);

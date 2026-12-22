@@ -732,7 +732,7 @@ impl Vault {
                 _ => {}
             }
         }
-        guard::apply(&mut self.guard, kind);
+        guard::apply(&mut self.guard, kind).map_err(gerr)?;
         if let fr::Kind::Rotate { main_root, rec_root } = strip(kind) {
             self.main = Track { i: 0, j: 0, root: *main_root };
             self.rec = Track { i: 0, j: 0, root: *rec_root };
