@@ -171,6 +171,12 @@ pub enum Verdict {
 pub fn held_digest(action_bytes: &[u8]) -> Digest { h(TAG_HELD, &[action_bytes]) }
 
 /// The worst case the account's own lamports may fall by under a bound, if the bound limits them.
+///
+/// Only the first lamport expectation on the account is read, and only its `min`. That is safe because both programs
+/// check every expectation after the call, `min` and `max` (`execute` in `programs/frccr` and `programs/frccr-fast`):
+/// the real change `d` satisfies `d >= min_i` for every `i`, so the drop is at most `-max_i(min_i)`, which is never
+/// more than `-min_first`. Counting the first can only over-count what leaves the account. `max` bounds a gain, so it
+/// has no bearing on outflow. Test: `bound_out_never_undercounts`.
 fn bound_out(expect: &[Expect], vault: &[u8; 32]) -> Option<u64> {
     expect.iter().find(|e| e.account == *vault && e.what == EXPECT_LAMPORTS).map(|e| e.min.min(0).unsigned_abs())
 }
@@ -724,5 +730,24 @@ mod tests {
         }
         // a region shorter than the guard is refused, not indexed
         assert_eq!(apply(&mut vec![0u8; LEN - 1], &Kind::RevokeDevice { d: 0 }), Err(GuardError::NoDevice));
+    }
+
+    /// Two lamport expectations on the account, in either order: the counted outflow is at least the largest drop the
+    /// programs' after-call check would let through (every expectation enforced), never less.
+    #[test]
+    fn bound_out_never_undercounts() {
+        let e = |min: i64, max: i64| Expect { account: VAULT, what: EXPECT_LAMPORTS, min, max };
+        let other = Expect { account: [3; 32], what: EXPECT_LAMPORTS, min: -1_000_000, max: 0 };
+        for (a, b) in [((-500, 0), (-200, 10)), ((-200, 10), (-500, 0)), ((-50, 50), (100, 200)), ((0, 0), (-900, 0))] {
+            for list in [vec![e(a.0, a.1), e(b.0, b.1)], vec![other.clone(), e(a.0, a.1), e(b.0, b.1)]] {
+                let counted = bound_out(&list, &VAULT).unwrap();
+                // the largest drop that passes every check: d >= max(min_i), and a drop only when that is negative
+                let allowed = list.iter().filter(|x| x.account == VAULT).map(|x| x.min).max().unwrap().min(0).unsigned_abs();
+                assert!(counted >= allowed, "{list:?}: counted {counted} < allowed {allowed}");
+            }
+        }
+        // an expectation on another account or on tokens is not a bound on the account's lamports
+        assert_eq!(bound_out(&[other.clone()], &VAULT), None);
+        assert_eq!(bound_out(&[Expect { account: VAULT, what: crate::EXPECT_TOKEN, min: -5, max: 0 }], &VAULT), None);
     }
 }
