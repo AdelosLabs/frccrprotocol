@@ -113,6 +113,11 @@ owner locks the account with the recovery key: a locked account pays nothing (`l
 at most `V * (floor(t / L) + 1)` for `t` the slots from the compromise to the lock. An everyday-key veto stops one held
 action; it does not stop the drain, because the adversary still holds that key.
 
+**`V` is lamports.** (c) bounds the account's own lamports, which is what `HoldVeto.ec` models. It does not bound what
+a bound `Invoke` can do to things the account is the authority of: its SPL token balances, a token account's owner,
+delegate or close authority, a stake account's authorities, another program's state. Section 8 says what that leaves
+open today.
+
 ## 3. Outcome-bound actions
 
 `Bound { expect, inner }` carries the balance changes the owner expects: for each listed account, the lamports or the
@@ -173,8 +178,11 @@ engine builds it only for the cell the guard records.
 
 ## 7. Layout
 
-The guard is a fixed 765-byte region at the end of the vault (`frccr_core::guard::LEN`); `migrate` grows an older
-vault, which reads as "no policy". Offsets are in `guard.rs`.
+The guard is a fixed 765-byte region at the end of the vault (`frccr_core::guard::LEN`), at offset 1200 of a
+1965-byte account in both builds; `migrate` grows an older vault, which reads as "no policy". Offsets are in
+`guard.rs`. The fast build derives 1200 from its own layout; the Anchor build asserts it at compile time and a test
+serializes a real account to check the guard's bytes land there (`GUARD_AT` in `programs/frccr`); the wallet and the
+client assert the same.
 
 ## 8. Actions the policy cannot value
 
@@ -182,3 +190,29 @@ The policy counts lamports leaving the account. An action that calls another pro
 inside the policy only when it is bound with an expectation on the account's lamports; otherwise it is held for the
 hold time and can be stopped like any held action. Token transfers are bound to the exact drop in the sender's
 token balance, so a held one can only ever move what it says.
+
+**What is open (22 December 2026).** An `Invoke` bound on the account's lamports executes inside the policy, and the
+account signs the call. That call can do anything the account is the authority of, and the policy does not count it:
+
+- move the account's SPL tokens. A token expectation does not help against the everyday key, because whoever holds it
+  writes the expectations too, and can list a wide one;
+- change a token account's owner, delegate or close authority, which leaves the balance where it was, so no balance
+  expectation sees it;
+- change authorities the account holds elsewhere (a stake account, a multisig member, another program's config).
+
+So under an active policy, the everyday key can reach the account's tokens and outside authorities without waiting
+out the hold. Lamports are bounded as (c) says; the rest is not. Until this is closed, an account whose tokens or
+outside authorities matter should keep them behind a policy whose `allow` list names no program that can move them,
+or with no inside-policy `Invoke` at all.
+
+**How it closes.** A lamport bound cannot value a token or an authority, so a sound rule has to stop counting on
+expectations the attacker writes. Two candidates, to be decided and then proved in `HoldVeto.ec`:
+
+1. *Hold every `Invoke` under an active policy.* Pure, one line in `walk`, and the wallet's projection follows
+   unchanged. Swaps and token sends wait out the hold while a policy is on.
+2. *Hold an `Invoke` that touches anything the account controls.* The program reads each writable account the call
+   passes; any token account whose owner or delegate is the account, and any account owned by a program outside an
+   explicit list, makes the action held. After the call it checks that every such account kept its owner, delegate,
+   close authority and state. Precise, but `classify` then depends on account data, and the wallet's projection and
+   its Kani harness must follow.
+
