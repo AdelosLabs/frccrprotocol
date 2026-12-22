@@ -81,10 +81,13 @@ things:
 - **An accepted bare reveal keeps two attempts after it** (`frccr_core::machine::bare_spare`), so the skip always has
   an attempt to land on and the rotation always has a secret nobody has seen.
 
-The wallets add a third rule so the owner never wastes an attempt: they send a bare recovery reveal only when the
-finalized view, identical across every provider, shows main mode, no claim pending and an attempt to spare. Veto first,
-then claim. The safety argument does not depend on this rule; an old wallet that ignores it costs the owner one attempt
-and nothing else.
+The wallets supply the third part: they send a bare recovery reveal only when the finalized view, identical across
+every provider, shows main mode, no claim pending and an attempt to spare. Veto first, then claim. The argument needs
+one thing from this rule: the attempt a wallet reveals is never ahead of the program's current one. A wallet that
+trusted a single lying provider could be told the counter is further on than it is and reveal a future attempt, which
+no skip can cover; requiring every provider to agree on the finalized account is the same assumption Rule D makes
+everywhere else (the paper's term for providers that all misreport). A wallet that sends at the wrong moment with a
+true view costs the owner one attempt and nothing else.
 
 Checked in Lean (`proofs/lean/Frccr/Claim.lean`: `recovery_unexposed` with the owner free to send in any main-mode
 state, `twin_no_skip` and `twin_no_finish_skip` for the versions without each skip, `twin_one_spare` for one spare

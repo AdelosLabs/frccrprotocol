@@ -15,7 +15,8 @@ Ported from proofs/ec/Recovery.ec and proofs/ec/Claim.ec, which transcribe progr
              Sending publishes the current recovery credential whether or not the program accepts it. The program
              retires the attempt only if the reveal lands (l), no claim is pending and two attempts are spare.
              (A wallet whose finalized view lags only sends for an attempt that was current in main mode, which is the
-             same event taken earlier.)
+             same event taken earlier. A wallet told a counter AHEAD of the true one would reveal a future attempt; the
+             model excludes it by the provider assumption of Rule D, which the wallets enforce by agreement.)
   tick n     the clock moves forward by n > 0.
   Both ways into recovery mode, the main track running out and a finished claim, skip the recovery attempt that was
   current (machine::enter_recovery).
