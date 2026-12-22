@@ -30,7 +30,7 @@ An account with no policy (every account before 1.1, and any account that never 
 | Transfer `to`, `l` | the window's outflow plus `l` stays within `V`, and the allow-list is empty or holds `to` |
 | Tip `l` | the window's outflow plus `l` stays within `V` |
 | Session grant (any scheme) with cap `c` | the window's outflow plus `c` stays within `V`: session budgets count inside `V` |
-| Invoke | never, unless wrapped in an outcome bound (section 3) that limits the account's own lamport change; then its worst case counts as outflow |
+| Invoke | never: under a policy every call to another program is held (section 8). A bound still sets what it may take, which counts against the window when the held call executes |
 | Session revoke, device revoke, Noop | always (they only take authority away) |
 | Set policy | the new policy is no looser in every field (lower or equal `V`, longer or equal `L` and `T`, higher or equal deposit floor, an allow-list that only removes entries, or turns one on) |
 | Rotate (main or a device), set guardians, set duress, set heir, add device, turn the policy off | never |
@@ -113,10 +113,11 @@ owner locks the account with the recovery key: a locked account pays nothing (`l
 at most `V * (floor(t / L) + 1)` for `t` the slots from the compromise to the lock. An everyday-key veto stops one held
 action; it does not stop the drain, because the adversary still holds that key.
 
-**`V` is lamports.** (c) bounds the account's own lamports, which is what `HoldVeto.ec` models. It does not bound what
-a bound `Invoke` can do to things the account is the authority of: its SPL token balances, a token account's owner,
-delegate or close authority, a stake account's authorities, another program's state. Section 8 says what that leaves
-open today.
+**`V` is lamports, and calls wait.** (c) bounds the account's own lamports, which is what `HoldVeto.ec` models. What
+the account is the authority of beyond its lamports (its SPL token balances, a token account's owner, delegate or
+close authority, a stake account's authorities, another program's state) can only be reached by a call to another
+program, and under a policy every such call is held (section 8; `call_is_held` in `HoldVeto.ec`). So the everyday key
+cannot reach any of it without waiting out `T`, and a veto stops it.
 
 ## 3. Outcome-bound actions
 
@@ -126,7 +127,7 @@ reverts the whole transaction if any change falls outside its range. The account
 the reveal, in order. Token amounts are read only from accounts owned by the Token or Token-2022 program.
 
 This stops drainers and hidden effects: a signed-looking swap that would also empty the account cannot execute,
-because the commitment already says what may change. It is also what lets an `Invoke` count against `V` instead of
+because the commitment already says what may change. Under a policy a bound `Invoke` is still held (section 8); the bound then
 always being held.
 
 ## 4. Spoken read-back
@@ -186,33 +187,27 @@ client assert the same.
 
 ## 8. Actions the policy cannot value
 
-The policy counts lamports leaving the account. An action that calls another program (a token transfer, a swap) is
-inside the policy only when it is bound with an expectation on the account's lamports; otherwise it is held for the
-hold time and can be stopped like any held action. Token transfers are bound to the exact drop in the sender's
-token balance, so a held one can only ever move what it says.
+The policy counts lamports leaving the account. An action that calls another program (a token transfer, a swap, a
+stake change) runs with the account signing, so it can do anything the account is the authority of, and no lamport
+count values that. So while a policy is on, or the account is locked, every call to another program is held for the
+hold time, bound or not, and can be stopped like any held action (`guard::walk`; `call_is_held` in `HoldVeto.ec`).
+A bound still matters: it is checked after the call runs, and its worst case is what the held call counts against the
+window when it executes. Token transfers are bound to the exact drop in the sender's token balance, so a held one can
+only ever move what it says.
 
-**What is open (22 December 2026).** An `Invoke` bound on the account's lamports executes inside the policy, and the
-account signs the call. That call can do anything the account is the authority of, and the policy does not count it:
+The cost is that swaps and token sends wait out the hold while a policy is on. An account with no policy runs whatever
+its everyday key signs, calls included.
 
-- move the account's SPL tokens. A token expectation does not help against the everyday key, because whoever holds it
-  writes the expectations too, and can list a wide one;
-- change a token account's owner, delegate or close authority, which leaves the balance where it was, so no balance
-  expectation sees it;
-- change authorities the account holds elsewhere (a stake account, a multisig member, another program's config).
+**Until 22 December 2026** a call bound on the account's lamports executed inside the policy, and so could move the
+account's tokens or change an authority it holds without waiting. Programs deployed before then (the devnet and
+edgenet deployments until they are upgraded) still behave that way: on them, do not keep tokens or outside authorities
+in a guarded account you rely on to bound an everyday-key compromise.
 
-So under an active policy, the everyday key can reach the account's tokens and outside authorities without waiting
-out the hold. Lamports are bounded as (c) says; the rest is not. Until this is closed, an account whose tokens or
-outside authorities matter should keep them behind a policy whose `allow` list names no program that can move them,
-or with no inside-policy `Invoke` at all.
-
-**How it closes.** A lamport bound cannot value a token or an authority, so a sound rule has to stop counting on
-expectations the attacker writes. Two candidates, to be decided and then proved in `HoldVeto.ec`:
-
-1. *Hold every `Invoke` under an active policy.* Pure, one line in `walk`, and the wallet's projection follows
-   unchanged. Swaps and token sends wait out the hold while a policy is on.
-2. *Hold an `Invoke` that touches anything the account controls.* The program reads each writable account the call
-   passes; any token account whose owner or delegate is the account, and any account owned by a program outside an
-   explicit list, makes the action held. After the call it checks that every such account kept its owner, delegate,
-   close authority and state. Precise, but `classify` then depends on account data, and the wallet's projection and
-   its Kani harness must follow.
+**The precise version (planned).** Holding every call is sound but blunt. The finer rule lets a call run inside the
+policy when it leaves alone everything the account controls: the program snapshots every token account the call is
+passed that the account owns, delegates or can close, and after the call each must keep every byte but its amount,
+and the amount must not fall; a token account the call hands to the account must carry no delegate or foreign close
+authority. A swap that spends lamports and receives tokens then runs at once, and moving tokens out, approving a
+delegate or changing an authority reverts. Authorities outside SPL Token still need the call held. It needs its own
+proof in `HoldVeto.ec` before it replaces the rule above.
 

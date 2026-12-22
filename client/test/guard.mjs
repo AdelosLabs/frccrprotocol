@@ -286,6 +286,21 @@ async function main() {
     check('G9f the session cap holds', errCode(over) === E.SessionCap);
   }
 
+  // G11: under a policy every call to another program is held, even one bound on the vault's lamports with a zero
+  // minimum, which the policy counts as taking nothing (GUARD.md section 8)
+  if (want('G11')) {
+    const a = await newAccount(payer);
+    await a.main.run({ requestId: rid(), kind: { type: 'set_policy', cap: 100_000_000n, window: 5000n, hold: 400n } });
+    const memo = 'MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr';
+    const call = { type: 'invoke', program: F.addrBytes(memo), programAddress: memo,
+      metas: [{ pubkey: F.addrBytes(a.vault), address: a.vault, isSigner: true, isWritable: false }], data: new TextEncoder().encode('held') };
+    const bound = { type: 'bound', expect: [{ account: F.addrBytes(a.vault), address: a.vault, what: 0, min: 0n, max: 0n }], inner: call };
+    const h = await runTau(a.main, bound);
+    const g = (await state(a.vault)).guard;
+    check('G11 a bound call to another program is held under a policy, not run', h.r.done && g.held !== null && F.eq(g.held.digest, F.heldDigest(h.tau)),
+      h.r.log?.join('>'));
+  }
+
   // G10: pipelining by default: a queue of three runs each next commitment inside the previous reveal
   if (want('G10')) {
     const a = await newAccount(payer);

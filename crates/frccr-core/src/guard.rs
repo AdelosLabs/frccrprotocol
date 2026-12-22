@@ -196,7 +196,11 @@ fn walk(g: View, k: &Kind, vault: &[u8; 32], bound: Option<u64>, out: &mut u64, 
     match k {
         Kind::Transfer { to, lamports } => { *out = out.saturating_add(*lamports); if !allowed(to) { *never = true; } }
         Kind::Tip { lamports } => *out = out.saturating_add(*lamports),
-        Kind::Invoke { .. } => match bound { Some(b) => *out = out.saturating_add(b), None => *never = true },
+        // a call to another program runs with the account signing, so it can reach whatever the account is the
+        // authority of (its tokens, a token account's owner or delegate, authorities it holds elsewhere), which no
+        // lamport count values: under a policy it is always held. A bound still says what it may take, for the window
+        // count when the held action executes (GUARD.md section 8)
+        Kind::Invoke { .. } => { if let Some(b) = bound { *out = out.saturating_add(b); } *never = true }
         Kind::SessionGrant { cap, .. } | Kind::SessionGrantFalcon { cap, .. } | Kind::SessionGrantWots { cap, .. } => *out = out.saturating_add(*cap),
         Kind::SessionRevoke | Kind::Noop | Kind::RevokeDevice { .. } | Kind::Veto => {}
         Kind::SetPolicy { cap, window, hold, d0, allow, off } => if !tightens(g, *cap, *window, *hold, *d0, allow, *off) { *never = true },
@@ -580,16 +584,24 @@ mod tests {
         assert_eq!(classify(View(&d), &grant, false, 1, &VAULT), Verdict::Hold);
     }
 
+    /// Under a policy a call to another program is always held, bound or not, and wherever it sits in a batch;
+    /// when the held action executes, its window charge is still the bound's worst case.
     #[test]
-    fn invoke_only_inside_a_bound_on_the_vault() {
+    fn invoke_is_always_held_under_a_policy() {
         let d = policy(100, 50, 20);
         let inv = Kind::Invoke { program: [2; 32], metas: vec![], data: vec![] };
-        assert_eq!(classify(View(&d), &inv, false, 1, &VAULT), Verdict::Hold);
         let bound = |min: i64| Kind::Bound { expect: vec![Expect { account: VAULT, what: EXPECT_LAMPORTS, min, max: 0 }], inner: Box::new(inv.clone()) };
-        assert_eq!(classify(View(&d), &bound(-80), false, 1, &VAULT), Verdict::Execute { out: 80 });
-        assert_eq!(classify(View(&d), &bound(-120), false, 1, &VAULT), Verdict::Hold);
-        let other = Kind::Bound { expect: vec![Expect { account: [9; 32], what: EXPECT_LAMPORTS, min: -5, max: 5 }], inner: Box::new(inv) };
-        assert_eq!(classify(View(&d), &other, false, 1, &VAULT), Verdict::Hold);
+        for k in [inv.clone(), bound(0), bound(-80), bound(-120),
+                  Kind::Batch(vec![Kind::Transfer { to: [1; 32], lamports: 1 }, inv.clone()]),
+                  Kind::Solo(Box::new(bound(-1)))] {
+            assert_eq!(classify(View(&d), &k, false, 1, &VAULT), Verdict::Hold, "{k:?}");
+        }
+        assert_eq!(outflow(View(&d), &bound(-80), &VAULT), 80);
+        // while locked, too, and with no policy an account still runs whatever its key signs
+        let mut locked = policy(100, 50, 20);
+        locked[O_LOCK] = 1;
+        assert_eq!(classify(View(&locked), &bound(0), false, 1, &VAULT), Verdict::Hold);
+        assert_eq!(classify(View(&vec![0u8; LEN]), &bound(-80), false, 1, &VAULT), Verdict::Execute { out: 0 });
     }
 
     #[test]

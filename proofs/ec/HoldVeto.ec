@@ -1,7 +1,7 @@
 (* FR-CCR: the guard's hold and veto (docs/GUARD.md section 2), machine-checked in EasyCrypt.
 
    Setting. The guard of crates/frccr-core/src/guard.rs as one account sees it, transcribed from guard::classify,
-   charge, hold, release and veto (20 December 2026). Lamport amounts are integers; the adversary holds the everyday
+   charge, hold, release and veto (20 December 2026; Call added 22 December 2026). Lamport amounts are integers; the adversary holds the everyday
    key, so it reveals whatever it likes, and it also schedules every veto and every tick of the clock.
      now          the slot. Tick n moves it forward by n > 0.
      cap          the policy's outflow cap V per window of L slots (L, the window, and T, the hold, are fixed here).
@@ -18,6 +18,10 @@
      Pay a        a revealed payment of a >= 0. Inside the policy (window spending plus a within cap, and not locked;
                   while locked only a = 0 is inside) it executes and is charged. Outside it is held, unless an action
                   is already held, when the reveal fails (HoldBusy) and nothing changes.
+     Call a       a revealed call to another program, bound to take at most a >= 0 of the account's lamports. It is
+                  always held, whatever the window holds: the call runs with the account signing, so it can reach
+                  what the account is the authority of (its tokens, authorities it holds elsewhere), which a lamport
+                  count does not value (guard::walk, 22 December 2026). Executed later, it is charged a.
      SetCap c     a revealed policy change. Tightening (c <= cap) executes at once; loosening is held.
      Exec         anyone executes the held action: needs one, not locked, and hset + T <= now.
      Veto r       any veto: cancels the held action; r (the recovery key or the duress code) also locks.
@@ -34,7 +38,10 @@
      in which nobody holding a veto credential used it. Tightening takes effect at once (tighten_now).
    Theorem (c) bounded_loss. Across any schedule in which no held action executes (every veto holder that is watching
      vetoes within T), from a moment when the window is within the cap: the adversary pays out at most cap for every
-     window opened, plus one, and windows open at most once every L slots. Locked accounts pay nothing (locked_pays_nothing). *)
+     window opened, plus one, and windows open at most once every L slots. Locked accounts pay nothing (locked_pays_nothing).
+     Since no Call executes when revealed (call_is_held), everything the adversary does with a call to another program
+     waits out T and can be vetoed, so (c) is not only about lamports: nothing reaches the account's other assets
+     without (a)'s T silent slots. *)
 
 require import AllCore List.
 
@@ -44,7 +51,7 @@ op T : int.
 axiom T_pos : 0 < T.
 
 type hkind = [ HPay of int | HCap of int ].
-type ev = [ Pay of int | SetCap of int | Exec | Veto of bool | Tick of int ].
+type ev = [ Pay of int | Call of int | SetCap of int | Exec | Veto of bool | Tick of int ].
 
 type st = { now : int; cap : int; ws : int; spent : int; wins : int; out : int;
             held : bool; hk : hkind; hset : int; hid : int; hvg : int; vg : int; locked : bool }.
@@ -78,6 +85,7 @@ op exec_k (s : st) (k : hkind) : st =
 
 op acc (s : st) (e : ev) : bool =
   with e = Pay a    => 0 <= a
+  with e = Call a   => 0 <= a
   with e = SetCap c => 0 <= c
   with e = Exec     => s.`held /\ !s.`locked /\ s.`hset + T <= s.`now
   with e = Veto r   => true
@@ -85,6 +93,7 @@ op acc (s : st) (e : ev) : bool =
 
 op eff (s : st) (e : ev) : st =
   with e = Pay a    => if inside s a then run_now s a s.`cap else hold s (HPay a)
+  with e = Call a   => hold s (HPay a)
   with e = SetCap c => if c <= s.`cap then run_now s 0 c else hold s (HCap c)
   with e = Exec     => exec_k s s.`hk
   with e = Veto r   =>
@@ -111,9 +120,9 @@ lemma exec_k_cap (s : st) (k : hkind) :
 proof. by case: k => [a|c] /=; rewrite /unhold /run_now. qed.
 
 (* accepted vetoes and executions along a schedule *)
-op isveto (e : ev) = with e = Pay a => false with e = SetCap c => false with e = Exec => false
+op isveto (e : ev) = with e = Pay a => false with e = Call a => false with e = SetCap c => false with e = Exec => false
                      with e = Veto r => true with e = Tick n => false.
-op isexec (e : ev) = with e = Pay a => false with e = SetCap c => false with e = Exec => true
+op isexec (e : ev) = with e = Pay a => false with e = Call a => false with e = SetCap c => false with e = Exec => true
                      with e = Veto r => false with e = Tick n => false.
 op cnt (p : ev -> bool) (s : st) (es : ev list) : int =
   with es = [] => 0
@@ -127,8 +136,9 @@ lemma step_mono (s : st) (e : ev) :
   s.`now <= (step s e).`now /\ s.`hid <= (step s e).`hid /\ s.`vg <= (step s e).`vg.
 proof.
 rewrite /step; case: (acc s e) => // ha; move: ha.
-case: e => [a|c| |b|n] /=.
+case: e => [a|d|c| |b|n] /=.
 - by rewrite /eff /inside /run_now /hold; case: (s.`locked) => /=; smt().
+- by rewrite /eff /hold; case: (s.`held) => /=; smt().
 - by rewrite /eff /run_now /hold; smt().
 - by move=> _; have := exec_k_fields s s.`hk; smt().
 - by rewrite /eff /=; smt().
@@ -149,8 +159,9 @@ lemma step_same_hold (s : st) (e : ev) :
   /\ (acc s e /\ (isveto e \/ isexec e) => !(step s e).`held).
 proof.
 rewrite /step; case: (acc s e) => ha /=; last by smt().
-move: ha; case: e => [a|c| |b|n] /=.
+move: ha; case: e => [a|d|c| |b|n] /=.
 - by rewrite /eff /hold /run_now; case: (inside s a) => /=; case: (s.`held) => /=; smt().
+- by rewrite /eff /hold; case: (s.`held) => /=; smt().
 - by rewrite /eff /hold /run_now; case: (c <= s.`cap) => /=; case: (s.`held) => /=; smt().
 - by move=> _; have := exec_k_fields s s.`hk; smt().
 - by rewrite /eff /=; smt().
@@ -185,6 +196,13 @@ have [h1 [h2 [h3 [h4 h5]]]] := held_survives es s hi hh.
 by move: ha; rewrite /acc => /> /#.
 qed.
 
+(* a call to another program never executes when revealed: it is held (or, with one already held, refused), and
+   nothing is paid or charged either way *)
+lemma call_is_held (s : st) (a : int) :
+  0 <= a => (step s (Call a)).`out = s.`out /\ (step s (Call a)).`spent = s.`spent
+  /\ (step s (Call a)).`cap = s.`cap /\ (!s.`held => (step s (Call a)).`held /\ (step s (Call a)).`hk = HPay a).
+proof. by move=> h0; rewrite /step /acc /eff /hold /=; case: (s.`held) => /=; smt(). qed.
+
 (* a veto always cancels *)
 lemma veto_cancels (s : st) (r : bool) : !(step s (Veto r)).`held.
 proof. by rewrite /step /acc /eff. qed.
@@ -194,8 +212,9 @@ lemma cap_rises_only_by_exec (s : st) (e : ev) :
   s.`cap < (step s e).`cap => e = Exec /\ acc s Exec /\ s.`hk = HCap (step s e).`cap.
 proof.
 rewrite /step; case: (acc s e) => ha /=; last by smt().
-move: ha; case: e => [a|c| |b|n] /=.
+move: ha; case: e => [a|d|c| |b|n] /=.
 - by rewrite /eff /hold /run_now; case: (inside s a) => /=; case: (s.`held) => /=; smt().
+- by rewrite /eff /hold; case: (s.`held) => /=; smt().
 - by rewrite /eff /hold /run_now; case: (c <= s.`cap) => /=; case: (s.`held) => /=; smt().
 - move=> ha; have [h1 h2] := exec_k_cap s s.`hk.
   by case: (s.`hk) h1 h2 => [a|c] h1 h2; [have := h1 a | have := h2 c]; smt().
@@ -210,8 +229,9 @@ proof. by move=> h0 h1; rewrite /step /= h0 /= h1 /run_now. qed.
 lemma locked_pays_nothing (s : st) (e : ev) : s.`locked => (step s e).`out = s.`out /\ (step s e).`locked.
 proof.
 move=> hl; rewrite /step; case: (acc s e) => ha //=; move: ha.
-case: e => [a|c| |b|n] /=.
+case: e => [a|d|c| |b|n] /=.
 - by rewrite /eff /inside hl /= /run_now /hold; case: (a = 0) => /=; case: (s.`held) => /=; smt().
+- by rewrite /eff /hold; case: (s.`held) => /=; smt().
 - by rewrite /eff /hold /run_now; case: (c <= s.`cap) => /=; case: (s.`held) => /=; smt().
 - by rewrite hl.
 - by rewrite /eff /= hl.
@@ -258,7 +278,7 @@ lemma bnd_step (s0 s : st) (e : ev) :
   bnd s0 s => !(acc s e /\ isexec e) => bnd s0 (step s e).
 proof.
 move=> hb hx; rewrite /step; case: (acc s e) => ha //=.
-case: e hx ha => [a|c| |b|n] hx ha /=.
+case: e hx ha => [a|d|c| |b|n] hx ha /=.
 - case: (inside s a) => hin.
   + have h0 : 0 <= a by move: ha => /=.
     have hsp : spn s + a <= s0.`cap.
@@ -266,6 +286,7 @@ case: e hx ha => [a|c| |b|n] hx ha /=.
     have hcap : s.`cap <= s0.`cap by move: hb; rewrite /bnd => /> /#.
     by apply (bnd_run_now s0 s a s.`cap).
   + rewrite /hold; case: (s.`held) => //=; move: hb; rewrite /bnd => /> /#.
+- by rewrite /eff /hold; case: (s.`held) => //=; move: hb; rewrite /bnd => /> /#.
 - case: (c <= s.`cap) => hc.
   + have hsp : spn s + 0 <= s0.`cap by move: hb; rewrite /bnd /spn => /> /#.
     have hc0 : c <= s0.`cap by move: hb; rewrite /bnd => /> /#.
