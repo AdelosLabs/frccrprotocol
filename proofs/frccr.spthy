@@ -39,11 +39,13 @@ begin
   The recovery track. The recovery key has its own key and attempts. While the account is in main mode its current
   attempt can be revealed bare (a recovery claim, or the recovery key's veto) but it cannot commit; in recovery mode it
   commits and reveals like the main track. The program never lets one attempt be both: entering recovery mode skips the
-  attempt that was current in main mode (machine::enter_recovery). Here that is the shared Once tag of RecMainAttempt
-  and RecModeAttempt. The weakened design NO_SKIP drops it and must be attacked.
+  attempt that was current in main mode (machine::enter_recovery), by either way in: the main track running out, or a
+  finished recovery claim. Here that is the shared Once tag of RecMainAttempt, RecModeAttempt and FinishClaim. The
+  weakened designs NO_SKIP (exhaustion does not skip) and NO_FINISH_SKIP (a finished claim does not skip, the gap a
+  reviewer found on 21 December 2026 after the first skip) must be attacked.
 
   Not covered here: completeness and the cost of freezing (Section 6 of the paper, checked by the exhaustive
-  checker), the recovery delay and claim timer, deposits, batches and session keys.
+  checker), the recovery delay and claim timer (Lean, EasyCrypt), deposits, batches and session keys.
 
   Run: scripts/prove.sh   (base theory must be all verified, each variant must falsify no_forgery)
 */
@@ -134,6 +136,28 @@ rule RecModeAttempt:
     [ !RecOpenable(a, i) ]
 #endif
 
+// The other way into recovery mode: a recovery claim lands (a bare reveal of a main-mode attempt) and, after its
+// wait, anyone finishes it. Finishing skips too, so the attempt recovery mode uses is a fresh one. The claim timer
+// and its cancellation are checked in Lean and EasyCrypt; here the claim matters as a way into recovery mode.
+rule ClaimLands:
+    [ !RecKey(a, kr), !RecMain(a, i), In(<'recbare', F(kr, i)>) ]
+  --[ Once(<'accept', a, <'rec', i>>), Claimed(a, i) ]->
+    [ !ClaimDone(a, i) ]
+#ifdef NO_FINISH_SKIP
+// Broken: a finished claim starts recovery mode on an attempt that was current in main mode while the claim was
+// pending, which a refused recovery-key veto may already have published.
+rule FinishClaim:
+    [ !ClaimDone(a, i), !RecMain(a, i2) ]
+  --[ Finished(a, i2) ]->
+    [ !RecOpenable(a, i2) ]
+#endif
+#ifdef not NO_FINISH_SKIP
+rule FinishClaim:
+    [ !ClaimDone(a, i), !RecKey(a, kr), In(i2) ]
+  --[ Once(<'recslot', a, i2>), Finished(a, i2) ]->
+    [ !RecOpenable(a, i2) ]
+#endif
+
 rule RecOpen:
     [ !RecOpenable(a, i) ]
   --[ Once(<'open', a, <'rec', i>>) ]->
@@ -209,6 +233,8 @@ rule VetoLands:
 #endif
 
 // The recovery key in main mode: a recovery claim, or its veto, reveals the current attempt's credential directly.
+// The owner may send it in any main-mode state, a claim pending included: the program may refuse it, but sending
+// publishes the credential, so the adversary learns it either way.
 rule OwnerRecBare:
     [ !RecKey(a, kr), !RecMain(a, i) ]
   --[ RecBare(a, i) ]->

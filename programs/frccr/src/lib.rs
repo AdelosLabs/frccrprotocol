@@ -312,8 +312,8 @@ pub mod frccr {
     /// Start a recovery claim while the main track is live: the recovery key reveals the credential of its current
     /// attempt (i, j) directly, with no commitment, because the only thing it can do is start this timer, so a copy of
     /// the secret taken from the mempool can only submit the same claim. The attempt is retired at once, so that
-    /// credential is never current again; the rotation later uses the next one. One claim at a time, and the last
-    /// attempt of the cell is kept for that rotation.
+    /// credential is never current again. One claim at a time, and only with two attempts after this one
+    /// (`machine::bare_spare`), so finishing the claim can skip one and still leave a fresh one for the rotation.
     pub fn recovery_claim(ctx: Context<Poke>, i: u64, j: u32, secret: [u8; 48], head: [u8; 48], path: Vec<[u8; 48]>) -> Result<()> {
         let slot = Clock::get()?.slot;
         let v = &mut ctx.accounts.vault;
@@ -322,7 +322,7 @@ pub mod frccr {
         require!(v.claim_at == 0, E::ClaimPending);
         require!(v.rec.i == i && v.rec.j == j, E::NotCurrent);
         let p = v.params.core();
-        require!((j as u64).saturating_add(1) < p.attempts(), E::RecoveryExhausted);
+        require!(fr::machine::bare_spare(j, p.attempts()), E::RecoveryExhausted); // room for the skip and a rotation
         require!(p.path_len(j) == Some(path.len()), E::BadPath);
         let cx = v.ctx(&crate::ID, fr::TRACK_RECOVERY, i, j);
         require!(fr::head(&cx, &secret) == head, E::BadCredential);
@@ -338,6 +338,8 @@ pub mod frccr {
     /// Finish a recovery claim whose wait is over: the account moves to its recovery track, where only the recovery
     /// key acts and its only action is to set new keys. Permissionless. Any open main-track attempt is dropped (its
     /// deposits stay in the account) and the session ends, since the everyday key that granted it is presumed lost.
+    /// Like every entry into recovery mode it skips the recovery attempt that was current (`machine::enter_recovery`):
+    /// a bare recovery reveal sent while the claim was pending may have published it, even though it was refused.
     pub fn recovery_finish(ctx: Context<Poke>) -> Result<()> {
         let slot = Clock::get()?.slot;
         let v = &mut ctx.accounts.vault;
@@ -347,6 +349,8 @@ pub mod frccr {
         let due = v.claim_at.saturating_add(recovery_delay(&v.params.core()));
         require!(slot >= due, E::ClaimNotDue);
         v.mode = MODE_RECOVERY;
+        // a recovery-key veto refused while the claim was pending still published its secret: skip that attempt
+        v.rec.j = fr::machine::enter_recovery(v.rec.j, v.params.core().attempts());
         v.claim_at = 0;
         v.open_at = NONE;
         v.c_len = 0;
@@ -357,10 +361,10 @@ pub mod frccr {
 
     /// Veto with the recovery key: a bare reveal of the recovery track's current credential, with one fixed effect
     /// (cancel the held action and any heir claim, and lock the account until the recovery track rotates). The attempt
-    /// is retired when this lands. A copy that is withheld instead exposes a recovery credential, which is harmless in
-    /// main mode because the recovery track cannot commit there, and every way into recovery mode skips the attempt
-    /// that was current (`machine::enter_recovery`). Refused while a claim is pending, so the attempt a finished claim
-    /// leaves current was never exposed. The last attempt of a cell is kept for a reveal.
+    /// is retired when this lands. Its secret is public as soon as it is sent, landed or not, which is harmless in main
+    /// mode because the recovery track cannot commit there; every way into recovery mode skips the attempt that was
+    /// current (`machine::enter_recovery`), and a bare reveal needs two attempts after it (`machine::bare_spare`) so the
+    /// skip always has room. Refused while a claim is pending (veto first, then claim).
     /// A main or device key never vetoes this way: a bare reveal of its credential could be withheld and reused under
     /// a commitment for a different action. It reveals `Kind::Veto`, an action like any other.
     pub fn veto(ctx: Context<Poke>, track: u8, i: u64, j: u32, secret: [u8; 48], head: [u8; 48], path: Vec<[u8; 48]>) -> Result<()> {
@@ -369,11 +373,11 @@ pub mod frccr {
         v.advance(slot);
         require!(v.mode == MODE_MAIN, E::WrongTrack);
         require!(track == fr::TRACK_RECOVERY, E::WrongTrack); // main and device keys veto with Kind::Veto
-        require!(v.claim_at == 0, E::ClaimPending); // veto first, then claim: nothing bare follows a landed claim
+        require!(v.claim_at == 0, E::ClaimPending); // veto first, then claim
         let t = v.get_track(track).ok_or(error!(E::WrongTrack))?;
         require!(t.i == i && t.j == j, E::NotCurrent);
         let p = v.params.core();
-        require!((j as u64).saturating_add(1) < p.attempts(), E::NoAttemptToSpare);
+        require!(fr::machine::bare_spare(j, p.attempts()), E::NoAttemptToSpare); // room for the skip and a rotation
         require!(p.path_len(j) == Some(path.len()), E::BadPath);
         let cx = v.ctx(&crate::ID, track, i, j);
         require!(fr::head(&cx, &secret) == head, E::BadCredential);
@@ -766,7 +770,7 @@ impl Vault {
         tr.j += 1;
         if tr.j as u64 >= a {
             self.mode = if t == fr::TRACK_MAIN { MODE_RECOVERY } else { MODE_FROZEN };
-            if self.mode == MODE_RECOVERY { self.rec.j = fr::machine::enter_recovery(self.rec.j, a, self.claim_at != 0); }
+            if self.mode == MODE_RECOVERY { self.rec.j = fr::machine::enter_recovery(self.rec.j, a); }
             self.claim_at = 0;
         }
     }

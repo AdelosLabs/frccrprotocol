@@ -147,18 +147,26 @@ async function main() {
     check('G3c and a held action cannot mature while locked', errCode(x) === E.Locked && (await balance(y)) === 0n);
   }
 
-  // G3d: once a recovery claim has landed, no bare recovery reveal follows it, so the attempt it leaves current for
-  // the rotation was never exposed (veto first, then claim)
+  // G3d: the lost-phone flow a reviewer traced. The owner starts a claim, then a recovery-key veto is attempted while
+  // it is pending. The wallet refuses to send it. A veto sent anyway (an old wallet) is refused by the program, but its
+  // secret is public; finishing the claim skips that attempt, so recovery mode never stands on it.
   if (want('G3')) {
     const a = await newAccount(payer);
     const L = await state(a.vault);
     const T = F.project(L, await slotNow(), F.TRACK_RECOVERY), i = Number(T.cur.i), j = T.cur.j;
     const c = a.rec.ctx(T.epoch, i, j), sc = F.secret(a.rec.key, c);
     const cl = await send(rpc, payer, [F.ixRecoveryClaim(a.vault, i, j, sc, F.head(c, sc), a.rec.tree(T.epoch, i).path(j))]);
-    const v = await a.rec.veto();
+    let fin = await a.rec.finalized();
+    for (let k = 0; k < 60 && !(fin && fin.v.claimAt !== 0n); k++) { await sleep(500); fin = await a.rec.finalized(); }
+    const w = await a.rec.veto();
+    check('G3d with a claim pending, the wallet refuses to send a recovery veto', cl.ok && !w.ok && /claim is pending/.test(String(w.err)), String(w.err).slice(0, 90));
+    const c1 = a.rec.ctx(T.epoch, i, j + 1), s1 = F.secret(a.rec.key, c1);
+    const forced = await send(rpc, payer, [F.ixVeto(a.vault, F.TRACK_RECOVERY, i, j + 1, s1, F.head(c1, s1), a.rec.tree(T.epoch, i).path(j + 1))]);
+    check('G3e a recovery veto sent anyway is refused (and has now published attempt j+1)', errCode(forced) === E.ClaimPending, String(forced.err).slice(0, 80));
+    let done = { ok: false };
+    for (let k = 0; k < 90 && !done.ok; k++) { await sleep(1000); done = await send(rpc, payer, [F.ixRecoveryFinish(a.vault)]); }
     const s = await state(a.vault);
-    check('G3d after a claim lands, a recovery veto is refused and the next attempt stays unexposed',
-      cl.ok && s.claimAt !== 0n && !v.ok && /6025/.test(String(v.err)) && s.rec.j === j + 1, `${cl.ok} ${String(v.err).slice(0, 80)} rec.j ${s.rec.j}`);
+    check('G3f finishing the claim skips the exposed attempt: recovery mode starts at j+2', done.ok && s.mode === 1 && s.rec.j === j + 2, `${done.ok} mode ${s.mode} rec.j ${s.rec.j} (j ${j})`);
   }
 
   // G4 + G5: guardians veto for a deposit; the duress code vetoes and locks

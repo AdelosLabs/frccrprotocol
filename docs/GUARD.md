@@ -68,13 +68,29 @@ current with its secret known, and the adversary commits its own action under th
 close: a forgery that needs no finality violation. Tamarin attacks that design (`proofs/frccr.spthy`, variant
 `BARE_VETO`).
 
-The recovery key's bare veto is safe for a different reason. In main mode the recovery track cannot commit, so a
-withheld recovery veto or claim can only be replayed as itself. The danger is recovery mode, where the recovery track
-commits. So an attempt current in main mode is never used in recovery mode: when the main track runs out with no claim
-pending, the recovery track skips its current attempt if one is to spare
-(`frccr_core::machine::enter_recovery`), and while a claim is pending the recovery veto is refused (`ClaimPending`,
-6025), so the owner vetoes first and then claims. Checked in Lean (`proofs/lean/Frccr/Claim.lean`,
-`recovery_unexposed`, and `twin_no_skip` for the version without the skip) and in Tamarin (variant `NO_SKIP`).
+The recovery key's bare veto is safe for a different reason, and it sits outside the theorem that covers committed
+actions, so it has its own argument. In main mode the recovery track cannot commit, so a withheld recovery veto or
+claim can only be replayed as itself. The danger is recovery mode, where the recovery track commits. A bare reveal
+exposes its secret when it is **sent**, not when it is accepted: a veto the program refuses (for example `ClaimPending`,
+6025) still publishes the credential it carried. So the rule cannot rest on what the program accepts. It rests on two
+things:
+
+- **Every way into recovery mode skips** the recovery attempt that was current: the main track running out, and a
+  finished claim (`frccr_core::machine::enter_recovery`). Attempts only move forward, so every attempt a bare reveal
+  ever exposed is at or below the current one, and recovery mode starts above all of them.
+- **An accepted bare reveal keeps two attempts after it** (`frccr_core::machine::bare_spare`), so the skip always has
+  an attempt to land on and the rotation always has a secret nobody has seen.
+
+The wallets add a third rule so the owner never wastes an attempt: they send a bare recovery reveal only when the
+finalized view, identical across every provider, shows main mode, no claim pending and an attempt to spare. Veto first,
+then claim. The safety argument does not depend on this rule; an old wallet that ignores it costs the owner one attempt
+and nothing else.
+
+Checked in Lean (`proofs/lean/Frccr/Claim.lean`: `recovery_unexposed` with the owner free to send in any main-mode
+state, `twin_no_skip` and `twin_no_finish_skip` for the versions without each skip, `twin_one_spare` for one spare
+instead of two), in Tamarin (variants `NO_SKIP` and `NO_FINISH_SKIP`), in Kani
+(`recovery_starts_past_every_exposed_attempt`) and on a local validator (`client/test/guard.mjs` G3d to G3f: the
+refused veto is sent, the claim finishes, and recovery mode starts two attempts on).
 
 A veto also cancels a pending inheritance claim.
 

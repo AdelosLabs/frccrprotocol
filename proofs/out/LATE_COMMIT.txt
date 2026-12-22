@@ -79,6 +79,20 @@ rule (modulo E) RecModeAttempt:
 
   /* has exactly the trivial AC variant */
 
+rule (modulo E) ClaimLands:
+   [ !RecKey( a, kr ), !RecMain( a, i ), In( <'recbare', F(kr, i)> ) ]
+  --[ Once( <'accept', a, 'rec', i> ), Claimed( a, i ) ]->
+   [ !ClaimDone( a, i ) ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) FinishClaim:
+   [ !ClaimDone( a, i ), !RecKey( a, kr ), In( i2 ) ]
+  --[ Once( <'recslot', a, i2> ), Finished( a, i2 ) ]->
+   [ !RecOpenable( a, i2 ) ]
+
+  /* has exactly the trivial AC variant */
+
 rule (modulo E) RecOpen:
    [ !RecOpenable( a, i ) ]
   --[ Once( <'open', a, 'rec', i> ) ]->
@@ -187,7 +201,7 @@ simplify
 solve( Accept( a, i, rid, act ) @ #t )
   case RecReveal
   solve( !RecOpenable( a, i ) ▶₀ #t )
-    case RecModeAttempt
+    case FinishClaim
     solve( !ClosedFinal( ~a, <'rec', i> ) ▶₁ #t )
       case Close_case_1
       solve( !RecKey( ~a, kr ) ▶₂ #t )
@@ -200,9 +214,12 @@ solve( Accept( a, i, rid, act ) @ #t )
               case Register
               solve( !KU( F(~kr, i.1) ) @ #vk.1 )
                 case OwnerRecReveal
-                solve( !KU( H1(F(~kr, i.1), <~a, rid, act>) ) @ #vk.9 )
-                  case OwnerRecCommit
-                  SOLVED // trace found
+                solve( !KU( F(~kr, i.2) ) @ #vk.10 )
+                  case OwnerRecBare
+                  solve( !KU( H1(F(~kr, i.1), <~a, rid, act>) ) @ #vk.13 )
+                    case OwnerRecCommit
+                    SOLVED // trace found
+                  qed
                 qed
               qed
             qed
@@ -231,7 +248,7 @@ simplify
 solve( Accept( a, i, rid, act ) @ #t )
   case RecReveal
   solve( !RecOpenable( a, i ) ▶₀ #t )
-    case RecModeAttempt
+    case FinishClaim
     solve( !ClosedFinal( ~a, <'rec', i> ) ▶₁ #t )
       case Close_case_1
       solve( !RecKey( ~a, kr ) ▶₂ #t )
@@ -240,11 +257,14 @@ solve( Accept( a, i, rid, act ) @ #t )
           case LateCommit
           solve( !KU( F(~kr, i) ) @ #vk.1 )
             case OwnerRecReveal
-            solve( !KU( H1(F(~kr, i), <~a, rid, act>) ) @ #vk.8 )
-              case c_H1
-              solve( !KU( ~a ) @ #vk.13 )
-                case Register
-                SOLVED // trace found
+            solve( !KU( F(~kr, i.1) ) @ #vk.9 )
+              case OwnerRecBare
+              solve( !KU( H1(F(~kr, i), <~a, rid, act>) ) @ #vk.12 )
+                case c_H1
+                solve( !KU( ~a ) @ #vk.17 )
+                  case Register
+                  SOLVED // trace found
+                qed
               qed
             qed
           qed
@@ -270,6 +290,45 @@ solve( (#p < #q)  ∥ (#q < #p) )
   solve( Accept( a, i, r1, x ) @ #p )
     case RecReveal
     solve( !RecOpenable( a, i ) ▶₀ #p )
+      case FinishClaim
+      solve( !ClosedFinal( ~a, <'rec', i> ) ▶₁ #p )
+        case Close_case_1
+        solve( !RecKey( ~a, kr ) ▶₂ #p )
+          case Register
+          solve( !Com( ~a, <'rec', i>, H1(F(~kr, i), <~a, r1, x>) ) ▶₃ #p )
+            case Commit
+            solve( Accept( ~a, <'rec', i>, r2, y ) @ #q )
+              case RecReveal
+              by contradiction /* cyclic */
+            qed
+          next
+            case LateCommit
+            solve( Accept( ~a, <'rec', i>, r2, y ) @ #q )
+              case RecReveal
+              by contradiction /* cyclic */
+            qed
+          qed
+        qed
+      next
+        case Close_case_2
+        solve( !RecKey( ~a, kr ) ▶₂ #p )
+          case Register
+          solve( !Com( ~a, <'rec', i>, H1(F(~kr, i), <~a, r1, x>) ) ▶₃ #p )
+            case Commit
+            solve( Accept( ~a, <'rec', i>, r2, y ) @ #q )
+              case RecReveal
+              by contradiction /* cyclic */
+            qed
+          next
+            case LateCommit
+            solve( Accept( ~a, <'rec', i>, r2, y ) @ #q )
+              case RecReveal
+              by contradiction /* cyclic */
+            qed
+          qed
+        qed
+      qed
+    next
       case RecModeAttempt
       solve( !ClosedFinal( ~a, <'rec', i> ) ▶₁ #p )
         case Close_case_1
@@ -347,6 +406,24 @@ solve( (#p < #q)  ∥ (#q < #p) )
           qed
         qed
       qed
+    next
+      case Close_case_3
+      solve( !Key( ~a, k ) ▶₁ #p )
+        case Register
+        solve( !Com( ~a, <'rec', i>, H1(F(~k, <'rec', i>), <~a, r1, x>) ) ▶₂ #p )
+          case Commit
+          solve( Accept( ~a, <'rec', i>, r2, y ) @ #q )
+            case Reveal
+            by contradiction /* cyclic */
+          qed
+        next
+          case LateCommit
+          solve( Accept( ~a, <'rec', i>, r2, y ) @ #q )
+            case Reveal
+            by contradiction /* cyclic */
+          qed
+        qed
+      qed
     qed
   qed
 next
@@ -354,6 +431,45 @@ next
   solve( Accept( a, i, r1, x ) @ #p )
     case RecReveal
     solve( !RecOpenable( a, i ) ▶₀ #p )
+      case FinishClaim
+      solve( !ClosedFinal( ~a, <'rec', i> ) ▶₁ #p )
+        case Close_case_1
+        solve( !RecKey( ~a, kr ) ▶₂ #p )
+          case Register
+          solve( !Com( ~a, <'rec', i>, H1(F(~kr, i), <~a, r1, x>) ) ▶₃ #p )
+            case Commit
+            solve( Accept( ~a, <'rec', i>, r2, y ) @ #q )
+              case RecReveal
+              by contradiction /* cyclic */
+            qed
+          next
+            case LateCommit
+            solve( Accept( ~a, <'rec', i>, r2, y ) @ #q )
+              case RecReveal
+              by contradiction /* cyclic */
+            qed
+          qed
+        qed
+      next
+        case Close_case_2
+        solve( !RecKey( ~a, kr ) ▶₂ #p )
+          case Register
+          solve( !Com( ~a, <'rec', i>, H1(F(~kr, i), <~a, r1, x>) ) ▶₃ #p )
+            case Commit
+            solve( Accept( ~a, <'rec', i>, r2, y ) @ #q )
+              case RecReveal
+              by contradiction /* cyclic */
+            qed
+          next
+            case LateCommit
+            solve( Accept( ~a, <'rec', i>, r2, y ) @ #q )
+              case RecReveal
+              by contradiction /* cyclic */
+            qed
+          qed
+        qed
+      qed
+    next
       case RecModeAttempt
       solve( !ClosedFinal( ~a, <'rec', i> ) ▶₁ #p )
         case Close_case_1
@@ -415,6 +531,24 @@ next
       qed
     next
       case Close_case_2
+      solve( !Key( ~a, k ) ▶₁ #p )
+        case Register
+        solve( !Com( ~a, <'rec', i>, H1(F(~k, <'rec', i>), <~a, r1, x>) ) ▶₂ #p )
+          case Commit
+          solve( Accept( ~a, <'rec', i>, r2, y ) @ #q )
+            case Reveal
+            by contradiction /* cyclic */
+          qed
+        next
+          case LateCommit
+          solve( Accept( ~a, <'rec', i>, r2, y ) @ #q )
+            case Reveal
+            by contradiction /* cyclic */
+          qed
+        qed
+      qed
+    next
+      case Close_case_3
       solve( !Key( ~a, k ) ▶₁ #p )
         case Register
         solve( !Com( ~a, <'rec', i>, H1(F(~k, <'rec', i>), <~a, r1, x>) ) ▶₂ #p )
@@ -453,6 +587,45 @@ solve( (#p < #q)  ∥ (#q < #p) )
   solve( Accept( a, i, rid, x ) @ #p )
     case RecReveal
     solve( !RecOpenable( a, i ) ▶₀ #p )
+      case FinishClaim
+      solve( !ClosedFinal( ~a, <'rec', i> ) ▶₁ #p )
+        case Close_case_1
+        solve( !RecKey( ~a, kr ) ▶₂ #p )
+          case Register
+          solve( !Com( ~a, <'rec', i>, H1(F(~kr, i), <~a, rid, x>) ) ▶₃ #p )
+            case Commit
+            solve( Accept( ~a, j, rid, y ) @ #q )
+              case RecReveal
+              by contradiction /* cyclic */
+            qed
+          next
+            case LateCommit
+            solve( Accept( ~a, j, rid, y ) @ #q )
+              case RecReveal
+              by contradiction /* cyclic */
+            qed
+          qed
+        qed
+      next
+        case Close_case_2
+        solve( !RecKey( ~a, kr ) ▶₂ #p )
+          case Register
+          solve( !Com( ~a, <'rec', i>, H1(F(~kr, i), <~a, rid, x>) ) ▶₃ #p )
+            case Commit
+            solve( Accept( ~a, j, rid, y ) @ #q )
+              case RecReveal
+              by contradiction /* cyclic */
+            qed
+          next
+            case LateCommit
+            solve( Accept( ~a, j, rid, y ) @ #q )
+              case RecReveal
+              by contradiction /* cyclic */
+            qed
+          qed
+        qed
+      qed
+    next
       case RecModeAttempt
       solve( !ClosedFinal( ~a, <'rec', i> ) ▶₁ #p )
         case Close_case_1
@@ -531,6 +704,25 @@ solve( (#p < #q)  ∥ (#q < #p) )
           qed
         qed
       qed
+    next
+      case Close_case_3
+      solve( !Key( ~a, k ) ▶₁ #p )
+        case Register
+        solve( !Com( ~a, <'rec', i>, H1(F(~k, <'rec', i>), <~a, rid, x>)
+               ) ▶₂ #p )
+          case Commit
+          solve( Accept( ~a, j, rid, y ) @ #q )
+            case Reveal
+            by contradiction /* cyclic */
+          qed
+        next
+          case LateCommit
+          solve( Accept( ~a, j, rid, y ) @ #q )
+            case Reveal
+            by contradiction /* cyclic */
+          qed
+        qed
+      qed
     qed
   qed
 next
@@ -538,6 +730,45 @@ next
   solve( Accept( a, i, rid, x ) @ #p )
     case RecReveal
     solve( !RecOpenable( a, i ) ▶₀ #p )
+      case FinishClaim
+      solve( !ClosedFinal( ~a, <'rec', i> ) ▶₁ #p )
+        case Close_case_1
+        solve( !RecKey( ~a, kr ) ▶₂ #p )
+          case Register
+          solve( !Com( ~a, <'rec', i>, H1(F(~kr, i), <~a, rid, x>) ) ▶₃ #p )
+            case Commit
+            solve( Accept( ~a, j, rid, y ) @ #q )
+              case RecReveal
+              by contradiction /* cyclic */
+            qed
+          next
+            case LateCommit
+            solve( Accept( ~a, j, rid, y ) @ #q )
+              case RecReveal
+              by contradiction /* cyclic */
+            qed
+          qed
+        qed
+      next
+        case Close_case_2
+        solve( !RecKey( ~a, kr ) ▶₂ #p )
+          case Register
+          solve( !Com( ~a, <'rec', i>, H1(F(~kr, i), <~a, rid, x>) ) ▶₃ #p )
+            case Commit
+            solve( Accept( ~a, j, rid, y ) @ #q )
+              case RecReveal
+              by contradiction /* cyclic */
+            qed
+          next
+            case LateCommit
+            solve( Accept( ~a, j, rid, y ) @ #q )
+              case RecReveal
+              by contradiction /* cyclic */
+            qed
+          qed
+        qed
+      qed
+    next
       case RecModeAttempt
       solve( !ClosedFinal( ~a, <'rec', i> ) ▶₁ #p )
         case Close_case_1
@@ -599,6 +830,25 @@ next
       qed
     next
       case Close_case_2
+      solve( !Key( ~a, k ) ▶₁ #p )
+        case Register
+        solve( !Com( ~a, <'rec', i>, H1(F(~k, <'rec', i>), <~a, rid, x>)
+               ) ▶₂ #p )
+          case Commit
+          solve( Accept( ~a, j, rid, y ) @ #q )
+            case Reveal
+            by contradiction /* cyclic */
+          qed
+        next
+          case LateCommit
+          solve( Accept( ~a, j, rid, y ) @ #q )
+            case Reveal
+            by contradiction /* cyclic */
+          qed
+        qed
+      qed
+    next
+      case Close_case_3
       solve( !Key( ~a, k ) ▶₁ #p )
         case Register
         solve( !Com( ~a, <'rec', i>, H1(F(~k, <'rec', i>), <~a, rid, x>)
@@ -651,7 +901,7 @@ solve( Committing( a, i, r1 ) @ #c1 )
         solve( Accept( ~a, i, r1, x ) @ #p )
           case RecReveal
           solve( !RecOpenable( ~a, i ) ▶₀ #p )
-            case RecModeAttempt
+            case FinishClaim
             solve( !ClosedFinal( ~a, <'rec', i> ) ▶₁ #p )
               case Close_case_1
               solve( !RecKey( ~a, kr ) ▶₂ #p )
@@ -661,7 +911,7 @@ solve( Committing( a, i, r1 ) @ #c1 )
                   solve( Accept( ~a, j, r2, y ) @ #q )
                     case RecReveal
                     solve( !RecOpenable( ~a, i.1 ) ▶₀ #q )
-                      case RecModeAttempt
+                      case FinishClaim
                       solve( !ClosedFinal( ~a, <'rec', i.1> ) ▶₁ #q )
                         case Close_case_1
                         solve( !RecKey( ~a, kr.1 ) ▶₂ #q )
@@ -670,13 +920,19 @@ solve( Committing( a, i, r1 ) @ #c1 )
                             case Commit
                             solve( !KU( F(~kr, i) ) @ #vk.13 )
                               case OwnerRecReveal
-                              solve( !KU( H1(F(~kr, i), <~a, r1, x>) ) @ #vk.18 )
-                                case OwnerRecCommit
-                                solve( !KU( F(~kr, i.1) ) @ #vk.19 )
-                                  case OwnerRecReveal
-                                  solve( !KU( H1(F(~kr, i.1), <~a, r2, y>) ) @ #vk.22 )
-                                    case OwnerRecCommit
-                                    SOLVED // trace found
+                              solve( !KU( F(~kr, i.2) ) @ #vk.21 )
+                                case OwnerRecBare
+                                solve( !KU( H1(F(~kr, i), <~a, r1, x>) ) @ #vk.23 )
+                                  case OwnerRecCommit
+                                  solve( !KU( F(~kr, i.1) ) @ #vk.24 )
+                                    case OwnerRecReveal
+                                    solve( !KU( F(~kr, i.3) ) @ #vk.27 )
+                                      case OwnerRecBare
+                                      solve( !KU( H1(F(~kr, i.1), <~a, r2, y>) ) @ #vk.29 )
+                                        case OwnerRecCommit
+                                        SOLVED // trace found
+                                      qed
+                                    qed
                                   qed
                                 qed
                               qed
@@ -713,12 +969,12 @@ summary of summaries:
 
 analyzed: proofs/frccr.spthy
 
-  processing time: 26.34s
+  processing time: 229.36s
   
-  executable (exists-trace): verified (11 steps)
-  no_forgery (all-traces): falsified - found trace (10 steps)
-  one_action_per_attempt (all-traces): verified (58 steps)
-  at_most_once (all-traces): verified (58 steps)
-  collision_both_execute (exists-trace): verified (20 steps)
+  executable (exists-trace): verified (12 steps)
+  no_forgery (all-traces): falsified - found trace (11 steps)
+  one_action_per_attempt (all-traces): verified (96 steps)
+  at_most_once (all-traces): verified (96 steps)
+  collision_both_execute (exists-trace): verified (22 steps)
 
 ==============================================================================

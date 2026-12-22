@@ -94,13 +94,14 @@ fn deaths_only_move_forward() {
     if m2 == MODE_FROZEN { assert!(rec); }
 }
 
-/// A claim is only opened from main with none pending, and always leaves a recovery attempt to spare.
+/// A claim is only opened from main with none pending, and leaves two recovery attempts after it: one for the skip into
+/// recovery mode, one for the rotation.
 #[kani::proof]
 fn claims_keep_a_spare() {
     let (mode, at, j, attempts): (u8, u64, u32, u64) = (kani::any(), kani::any(), kani::any(), kani::any());
     if may_claim(mode, at, j, attempts).is_ok() {
         assert!(mode == MODE_MAIN && at == 0);
-        assert!((j as u64) + 1 < attempts);
+        assert!((j as u64) + 2 < attempts);
     }
     let now: u64 = kani::any();
     assert!(claim_slot(now) != 0);
@@ -114,4 +115,17 @@ fn finish_waits_the_full_delay() {
         assert!(mode == MODE_MAIN && at != 0);
         assert!((now as u128) >= core::cmp::min(at as u128 + delay as u128, u64::MAX as u128));
     }
+}
+
+/// Entering recovery mode lands past every attempt a bare reveal could have exposed. A bare reveal is only accepted at
+/// an attempt with `bare_spare`, so in main mode the counter is at most attempts - 2, and every exposed attempt is at
+/// most the counter. The skip then gives a valid attempt strictly above all of them.
+#[kani::proof]
+fn recovery_starts_past_every_exposed_attempt() {
+    let (j, e, attempts): (u32, u32, u64) = (kani::any(), kani::any(), kani::any());
+    kani::assume(attempts >= 3 && attempts <= 1 << 20);
+    kani::assume((j as u64) + 2 <= attempts); // main mode: j <= attempts - 2
+    kani::assume(e <= j); // an exposed attempt was current at some point, and attempts only move forward
+    let r = enter_recovery(j, attempts);
+    assert!(r > e && (r as u64) < attempts);
 }

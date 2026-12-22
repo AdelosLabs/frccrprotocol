@@ -311,8 +311,8 @@
         "Start a recovery claim while the main track is live: the recovery key reveals the credential of its current",
         "attempt (i, j) directly, with no commitment, because the only thing it can do is start this timer, so a copy of",
         "the secret taken from the mempool can only submit the same claim. The attempt is retired at once, so that",
-        "credential is never current again; the rotation later uses the next one. One claim at a time, and the last",
-        "attempt of the cell is kept for that rotation."
+        "credential is never current again. One claim at a time, and only with two attempts after this one",
+        "(`machine::bare_spare`), so finishing the claim can skip one and still leave a fresh one for the rotation."
       ],
       "discriminator": [
         200,
@@ -394,7 +394,9 @@
       "docs": [
         "Finish a recovery claim whose wait is over: the account moves to its recovery track, where only the recovery",
         "key acts and its only action is to set new keys. Permissionless. Any open main-track attempt is dropped (its",
-        "deposits stay in the account) and the session ends, since the everyday key that granted it is presumed lost."
+        "deposits stay in the account) and the session ends, since the everyday key that granted it is presumed lost.",
+        "Like every entry into recovery mode it skips the recovery attempt that was current (`machine::enter_recovery`):",
+        "a bare recovery reveal sent while the claim was pending may have published it, even though it was refused."
       ],
       "discriminator": [
         187,
@@ -804,10 +806,10 @@
       "docs": [
         "Veto with the recovery key: a bare reveal of the recovery track's current credential, with one fixed effect",
         "(cancel the held action and any heir claim, and lock the account until the recovery track rotates). The attempt",
-        "is retired when this lands. A copy that is withheld instead exposes a recovery credential, which is harmless in",
-        "main mode because the recovery track cannot commit there, and every way into recovery mode skips the attempt",
-        "that was current (`machine::enter_recovery`). Refused while a claim is pending, so the attempt a finished claim",
-        "leaves current was never exposed. The last attempt of a cell is kept for a reveal.",
+        "is retired when this lands. Its secret is public as soon as it is sent, landed or not, which is harmless in main",
+        "mode because the recovery track cannot commit there; every way into recovery mode skips the attempt that was",
+        "current (`machine::enter_recovery`), and a bare reveal needs two attempts after it (`machine::bare_spare`) so the",
+        "skip always has room. Refused while a claim is pending (veto first, then claim).",
         "A main or device key never vetoes this way: a bare reveal of its credential could be withheld and reused under",
         "a commitment for a different action. It reveals `Kind::Veto`, an action like any other."
       ],

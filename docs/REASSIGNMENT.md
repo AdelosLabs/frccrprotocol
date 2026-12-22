@@ -57,6 +57,16 @@ On the stock Agave 4.4.2 validator, the same prototype build fails closed: the r
 The program side stays a patch, not part of the program's source: the deployed program and its verified hash are
 unchanged.
 
+## A limit that a real version keeps
+
+The registry is write-once, and an entry is signed by the old ed25519 key. So whoever holds that key before Q-Day
+decides where the address goes: someone who has stolen it (a leaked seed, a compromised device) can enroll first, name
+their own FR-CCR account, and hold the address for good, because the owner cannot overwrite the entry and after the
+cutoff nothing else can sign for it. Reassignment protects an address from a future quantum forger; it does not
+protect it from a thief who already holds the key. An owner who suspects a leak should move the funds to a fresh
+account, not enroll the old one. A real version could add a challenge window in which a second, conflicting entry
+freezes the address instead of letting the first one win, at the cost of letting a thief freeze an honest owner.
+
 ## What a real version needs
 
 - The rule in the runtime behind a feature gate, with the cutoff as the activation slot, and a fixed registry address.

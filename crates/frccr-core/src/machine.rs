@@ -51,22 +51,28 @@ pub fn die(mode: u8, recovery_track: bool, j: u32, attempts: u64) -> (u32, u8, b
     (j2, if recovery_track { MODE_FROZEN } else { MODE_RECOVERY }, true)
 }
 
-/// The recovery track's attempt counter as the account enters recovery mode because the main track ran out. A bare
-/// reveal of a recovery credential (a claim, or a recovery-key veto) may have been withheld rather than landed, and its
-/// secret is then known to whoever withheld it. In main mode that is harmless: the recovery track cannot commit. In
-/// recovery mode it could commit under that secret, so the attempt that was current in main mode is skipped, unless
-/// it cannot have been exposed: a bare reveal always leaves an attempt to spare, and while a claim is pending no bare
-/// recovery reveal is accepted (the landed claim already retired its own attempt). `recovery_finish` therefore needs
-/// no skip: it always follows a landed claim.
-pub fn enter_recovery(rec_j: u32, attempts: u64, claim_pending: bool) -> u32 {
-    if !claim_pending && (rec_j as u64).saturating_add(1) < attempts { rec_j + 1 } else { rec_j }
+/// The recovery track's attempt counter as the account enters recovery mode, by either way in: the main track running
+/// out, or a finished recovery claim. A bare reveal of a recovery credential (a claim, or a recovery-key veto) exposes
+/// its secret once it is sent, whether or not the program accepts it: a refused transaction still publishes its data.
+/// In main mode that is harmless, because the recovery track cannot commit. In recovery mode it could commit under that
+/// secret, so entering recovery mode always skips the attempt that was current. Every exposed attempt is at most the
+/// current one (attempts only move forward), so the skip lands past all of them. `bare_spare` keeps room for it.
+pub fn enter_recovery(rec_j: u32, attempts: u64) -> u32 {
+    if (rec_j as u64).saturating_add(1) < attempts { rec_j + 1 } else { rec_j }
 }
 
-/// May the recovery key open a claim? It burns recovery attempt `rec_j` and must leave one to spare.
+/// Whether a bare recovery reveal at attempt `j` may be accepted: it retires `j`, and two attempts must remain after
+/// it, one for the skip into recovery mode and one for the rotation there. So in main mode the recovery counter never
+/// passes `attempts - 2`, and `enter_recovery` always has room.
+pub fn bare_spare(j: u32, attempts: u64) -> bool {
+    (j as u64).saturating_add(2) < attempts
+}
+
+/// May the recovery key open a claim? It burns recovery attempt `rec_j` and must leave two after it (`bare_spare`).
 pub fn may_claim(mode: u8, claim_at: u64, rec_j: u32, attempts: u64) -> Result<(), Refusal> {
     if mode != MODE_MAIN { return Err(Refusal::WrongMode); }
     if claim_at != 0 { return Err(Refusal::ClaimPending); }
-    if (rec_j as u64).saturating_add(1) >= attempts { return Err(Refusal::Exhausted); }
+    if !bare_spare(rec_j, attempts) { return Err(Refusal::Exhausted); }
     Ok(())
 }
 
@@ -102,16 +108,19 @@ mod tests {
         assert_eq!(die(MODE_MAIN, false, 3, 4), (4, MODE_RECOVERY, true));
         assert_eq!(die(MODE_RECOVERY, true, 3, 4), (4, MODE_FROZEN, true));
         // a possibly exposed recovery attempt is skipped; the last attempt was never bare-revealed, so it stays
-        assert_eq!(enter_recovery(0, 4, false), 1);
-        assert_eq!(enter_recovery(2, 4, false), 3);
-        assert_eq!(enter_recovery(3, 4, false), 3);
-        assert_eq!(enter_recovery(1, 4, true), 1); // a landed claim retired its attempt; nothing bare came after
+        assert_eq!(enter_recovery(0, 4), 1);
+        assert_eq!(enter_recovery(2, 4), 3);
+        assert_eq!(enter_recovery(3, 4), 3);
+        assert_eq!(enter_recovery(1, 4), 2); // after a claim too: a refused bare reveal may have exposed attempt 1
+        assert!(bare_spare(1, 4) && !bare_spare(2, 4));
+        // in main mode a bare reveal leaves j <= attempts - 2, so the skip always has room
+        for j in 0..4u32 { if bare_spare(j, 4) { assert!(enter_recovery(j + 1, 4) == j + 2 && ((j + 2) as u64) < 4); } }
     }
 
     #[test]
     fn claims_keep_a_spare_and_wait() {
-        assert_eq!(may_claim(MODE_MAIN, 0, 2, 4), Ok(()));
-        assert_eq!(may_claim(MODE_MAIN, 0, 3, 4), Err(Refusal::Exhausted));
+        assert_eq!(may_claim(MODE_MAIN, 0, 1, 4), Ok(()));
+        assert_eq!(may_claim(MODE_MAIN, 0, 2, 4), Err(Refusal::Exhausted));
         assert_eq!(may_finish(MODE_MAIN, 5, 14, 10), Err(Refusal::NotDue));
         assert_eq!(may_finish(MODE_MAIN, 5, 15, 10), Ok(()));
         assert_eq!(claim_slot(0), 1);

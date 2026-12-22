@@ -7,16 +7,18 @@ Ported from proofs/ec/Recovery.ec and proofs/ec/Claim.ec, which transcribe progr
              counters, starts a new epoch, returns to main and clears any claim. A main-track action cancels a claim.
   die        the current attempt dies: that track's counter goes up; at A, main moves to recovery (clearing any
              claim) and recovery moves to frozen.
-  claim      the recovery key opens a claim: needs main, no claim pending, and a recovery attempt to spare after this
-             one (rj + 1 < A). It burns one recovery attempt and records the slot (at least 1).
+  claim      the recovery key opens a claim: needs main, no claim pending, and two recovery attempts after this one
+             (rj + 2 < A, machine::bare_spare). It burns one recovery attempt and records the slot (at least 1).
   finish     anyone ends a claim whose wait is over (claim + D ≤ now): the account moves to recovery.
-  bare l     the recovery key's veto (programs/frccr `veto` on the recovery track, 21 December 2026): needs main, no
-             claim pending and an attempt to spare; it reveals the current recovery credential directly. If it lands
-             (l) it retires that attempt; if the adversary withholds it, the attempt stays current and its secret is
-             known. A withheld claim is the same event with l false.
+  bare l     the owner's wallet sends a bare recovery reveal (a recovery-key veto, or a claim the adversary withholds)
+             while the account is in main mode, in ANY main state: a claim may be pending and no attempt may be spare.
+             Sending publishes the current recovery credential whether or not the program accepts it. The program
+             retires the attempt only if the reveal lands (l), no claim is pending and two attempts are spare.
+             (A wallet whose finalized view lags only sends for an attempt that was current in main mode, which is the
+             same event taken earlier.)
   tick n     the clock moves forward by n > 0.
-  When the main track runs out with no claim pending, the recovery attempt current in main mode is skipped if one is
-  to spare (machine::enter_recovery).
+  Both ways into recovery mode, the main track running out and a finished claim, skip the recovery attempt that was
+  current (machine::enter_recovery).
 `gen` counts claims ever opened and `fin` records that a claim finished; `exp` is one past the highest recovery
 attempt whose credential a bare reveal has published this epoch. All three are ghost fields.
 The adversary schedules every event, the recovery key's claims included.
@@ -56,13 +58,15 @@ def init : St := ⟨0, 0, 0, 0, 0, 0, 0, false, 0⟩
 def cur (s : St) : Nat := if s.mode = RECOVERY then 1 else 0
 
 /-- Switches for the broken twins: `cancel` (a main-track action cancels a claim), `wait` (finish waits D slots),
-`spare` (a claim keeps one recovery attempt back), `skip` (main-track exhaustion skips a possibly exposed recovery
-attempt). -/
+`spare` (a claim keeps recovery attempts back at all), `two` (accepted bare reveals keep two attempts back, not one),
+`skip` (main-track exhaustion skips the recovery attempt that was current), `fskip` (so does a finished claim). -/
 structure Rules where
   cancel : Bool := true
   wait : Bool := true
   spare : Bool := true
+  two : Bool := true
   skip : Bool := true
+  fskip : Bool := true
 
 section
 variable (A D : Nat) (R : Rules)
@@ -70,8 +74,8 @@ variable (A D : Nat) (R : Rules)
 def acc (s : St) : Ev → Bool
   | .exec t k => s.mode != FROZEN && t == cur s && (t != 1 || k == .rot)
   | .die => s.mode != FROZEN
-  | .claim => s.mode == MAIN && s.claim == 0 && (!R.spare || decide (s.rj + 1 < A))
-  | .bare _ => s.mode == MAIN && s.claim == 0 && decide (s.rj + 1 < A)
+  | .claim => s.mode == MAIN && s.claim == 0 && (!R.spare || decide (s.rj + (if R.two then 2 else 1) < A))
+  | .bare _ => s.mode == MAIN
   | .finish => s.mode == MAIN && s.claim != 0 && (!R.wait || decide (s.claim + D ≤ s.now))
   | .tick n => decide (0 < n)
 
@@ -83,11 +87,13 @@ def eff (s : St) : Ev → St
     if cur s = 0 then
       { s with mode := if A ≤ s.mj + 1 then RECOVERY else s.mode, mj := s.mj + 1,
                claim := if A ≤ s.mj + 1 then 0 else s.claim,
-               rj := if A ≤ s.mj + 1 ∧ R.skip = true ∧ s.claim = 0 ∧ s.rj + 1 < A then s.rj + 1 else s.rj }
+               rj := if A ≤ s.mj + 1 ∧ R.skip = true ∧ s.rj + 1 < A then s.rj + 1 else s.rj }
     else { s with mode := if A ≤ s.rj + 1 then FROZEN else s.mode, rj := s.rj + 1 }
   | .claim => { s with rj := s.rj + 1, claim := if 1 ≤ s.now then s.now else 1, gen := s.gen + 1, exp := max s.exp (s.rj + 1) }
-  | .bare l => { s with rj := if l then s.rj + 1 else s.rj, exp := max s.exp (s.rj + 1) }
-  | .finish => { s with mode := RECOVERY, claim := 0, fin := true }
+  | .bare l => { s with rj := if l = true ∧ s.claim = 0 ∧ s.rj + (if R.two then 2 else 1) < A then s.rj + 1 else s.rj,
+                        exp := max s.exp (s.rj + 1) }
+  | .finish => { s with mode := RECOVERY, claim := 0, fin := true,
+                        rj := if R.fskip = true ∧ s.rj + 1 < A then s.rj + 1 else s.rj }
   | .tick n => { s with now := s.now + n }
 
 def stepR (s : St) (e : Ev) : St := if acc A D R s e then eff A R s e else s
@@ -222,6 +228,7 @@ theorem claims_cost_attempts (s : St) (h : acc A D {} s .claim = true) :
     (step A D s .claim).rj = s.rj + 1 ∧ (step A D s .claim).rj < A ∧ (step A D s .claim).mode = s.mode := by
   simp [acc] at h
   simp [step, stepR, acc, eff, h]
+  omega
 
 theorem frozen_executes_nothing (s : St) (t : Nat) (k : Kind) (h : s.mode = FROZEN) :
     acc A D {} s (.exec t k) = false := by
@@ -244,8 +251,8 @@ def Inv (A : Nat) (s : St) : Prop :=
   ∧ (s.claim ≠ 0 → s.mode = MAIN)
   ∧ (s.mode = RECOVERY → A ≤ s.mj ∨ s.fin = true)
   ∧ (s.mode = FROZEN → A ≤ s.rj)
-  ∧ s.exp ≤ s.rj + 1 ∧ s.exp < A
-  ∧ (s.claim ≠ 0 → s.exp ≤ s.rj)
+  ∧ (s.mode = MAIN → s.rj + 1 < A)
+  ∧ s.exp ≤ s.rj + 1
   ∧ (s.mode = RECOVERY → s.exp ≤ s.rj)
 
 theorem inv_init (hA : 1 < A) : Inv A init := by simp [Inv, init, MAIN, RECOVERY, FROZEN]; omega
@@ -260,16 +267,30 @@ theorem inv_step (hA : 1 < A) (s : St) (e : Ev) (h : Inv A s) : Inv A (step A D 
       cases k <;> simp_all [eff, acc, cur, MAIN, RECOVERY, FROZEN] <;> (try omega) <;>
         by_cases ht : t = 0 <;> simp_all <;> omega
     | die =>
-      obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8⟩ := h
+      obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := h
       simp only [acc, FROZEN, bne_iff_ne, ne_eq] at ha
       unfold eff cur
       repeat' split
       all_goals simp only [MAIN, RECOVERY, FROZEN] at *
-      all_goals refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+      all_goals refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
       all_goals first | omega | contradiction | (simp only [true_and, and_true, not_and] at *; omega) | (intro hh; omega) | simp | (simp at *) | (intro hh; simp_all)
     | claim => simp_all [eff, acc, MAIN] <;> omega
-    | bare l => cases l <;> simp_all [eff, acc, MAIN] <;> omega
-    | finish => simp_all [eff, acc, RECOVERY]
+    | bare l =>
+      obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := h
+      simp only [acc, FROZEN, MAIN, Bool.and_eq_true, Bool.not_eq_true', bne_iff_ne, ne_eq, beq_iff_eq, decide_eq_true_eq, Bool.or_eq_true, Bool.not_true, Bool.false_or] at ha
+      unfold eff
+      repeat' split
+      all_goals simp only [MAIN, RECOVERY, FROZEN] at *
+      all_goals refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+      all_goals first | omega | contradiction | (simp only [true_and, not_and] at *; omega) | (intro hh; omega) | simp | (simp at *) | (intro hh; simp_all) | (simp_all; omega)
+    | finish =>
+      obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := h
+      simp only [acc, FROZEN, MAIN, Bool.and_eq_true, Bool.not_eq_true', bne_iff_ne, ne_eq, beq_iff_eq, decide_eq_true_eq, Bool.or_eq_true, Bool.not_true, Bool.false_or] at ha
+      unfold eff
+      repeat' split
+      all_goals simp only [MAIN, RECOVERY, FROZEN] at *
+      all_goals refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+      all_goals first | omega | contradiction | (simp only [true_and, not_and] at *; omega) | (intro hh; omega) | simp | (simp at *) | (intro hh; simp_all) | (simp_all; omega)
     | tick n => simp_all [eff]
   · exact h
 
@@ -283,11 +304,11 @@ theorem recovery_reasons (hA : 1 < A) (es : List Ev) (h : (run A D init es).mode
     A ≤ (run A D init es).mj ∨ (run A D init es).fin = true :=
   (inv_run A D hA es init (inv_init A hA)).2.2.1 h
 
-/-- Recovery mode never stands on a recovery attempt whose credential a bare reveal (a claim or the recovery key's
-veto, landed or withheld) has published: the rotation it commits to uses a secret nobody else has seen. -/
+/-- Recovery mode never stands on a recovery attempt whose credential a bare reveal has published: sent by the owner
+in any main state, landed, withheld or refused. The rotation it commits to uses a secret nobody else has seen. -/
 theorem recovery_unexposed (hA : 1 < A) (es : List Ev) (h : (run A D init es).mode = RECOVERY) :
     (run A D init es).exp ≤ (run A D init es).rj :=
-  (inv_run A D hA es init (inv_init A hA)).2.2.2.2.2.2.2 h
+  (inv_run A D hA es init (inv_init A hA)).2.2.2.2.2.2 h
 
 /-- A track executes only in its own mode. -/
 theorem current_track_only (s : St) (t : Nat) (k : Kind) (hi : Inv A s) (h : acc A D {} s (.exec t k) = true) :
@@ -312,10 +333,26 @@ theorem twin_no_wait :
     let s := runR 3 10 R init [.tick 1, .claim]
     acc 3 10 R s .finish = true ∧ ¬ (s.claim + 10 ≤ s.now) := by decide
 
-/-- Without the spare rule, three claims the owner cancels burn every recovery attempt; with it, the third is refused. -/
+/-- Without the spare rule, three claims the owner cancels burn every recovery attempt; with it, the second is refused. -/
 theorem twin_no_spare :
     let es := [Ev.tick 1, .claim, .exec 0 .other, .claim, .exec 0 .other, .claim]
-    (runR 3 10 { spare := false } init es).rj = 3 ∧ (run 3 10 init es).rj = 2 := by decide
+    (runR 3 10 { spare := false } init es).rj = 3 ∧ (run 3 10 init es).rj = 1 := by decide
+
+/-- Keeping one attempt back instead of two: a second claim reaches the last recovery attempt, a veto sent while it
+is pending publishes that attempt, and the finished claim has nothing to skip to. -/
+theorem twin_one_spare :
+    let es := [Ev.tick 1, .claim, .exec 0 .other, .claim, .bare false, .tick 10, .finish]
+    let t := runR 3 10 { two := false } init es
+    t.mode = RECOVERY ∧ t.rj < t.exp ∧ (run 3 10 init es).mode = MAIN := by decide
+
+/-- The reviewer's lost-phone flow: the owner opens a claim, then presses veto while it is pending. The program
+refuses the veto, but the wallet sent it. Without the skip in `finish`, recovery mode starts on that attempt; with
+it, the attempt after. -/
+theorem twin_no_finish_skip :
+    let es := [Ev.tick 1, .claim, .bare true, .tick 10, .finish]
+    let t := runR 4 10 { fskip := false } init es
+    let u := run 4 10 init es
+    t.mode = RECOVERY ∧ t.rj < t.exp ∧ u.mode = RECOVERY ∧ u.exp ≤ u.rj := by decide
 
 /-- Without the skip, a withheld recovery veto and a burned main track leave recovery mode on the exposed attempt;
 with it, the attempt after it is current. -/

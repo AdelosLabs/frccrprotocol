@@ -570,16 +570,31 @@ impl Engine {
     /// moves to its recovery track once the wait is over (`finish_claim`), unless the everyday key acts first.
     pub fn start_claim(&mut self) -> Result<String, String> {
         if self.wallet.track != fr::TRACK_RECOVERY { return Err("only the recovery key can start a claim".into()); }
-        let (bytes, _, t) = self.now()?;
+        let (epoch, i, j) = self.bare_recovery()?;
+        let (s, hd, path) = self.wallet.claim_parts(epoch, i, j).map_err(|e| e.to_string())?;
+        self.send(vec![ix::recovery_claim(&self.program, &self.vault, i, j, &s, &hd, &path)?])
+    }
+
+    /// Rule D for bare reveals. A bare recovery reveal (a claim or a recovery-key veto) publishes its secret when it is
+    /// sent, whether or not it lands, so the engine sends one only when Rule D's finalized view, identical across every
+    /// provider, shows the account in main mode, no claim pending, and two recovery attempts after the current one
+    /// (`frccr_core::machine::bare_spare`). The exposed attempt is then never above the program's current one, and
+    /// every way into recovery mode skips past it. Returns the epoch, cell and attempt to reveal.
+    fn bare_recovery(&self) -> Result<(u32, u64, u32), String> {
+        let (_, fin) = self.views()?;
+        let (bytes, f) = fin.ok_or("the providers do not agree on the finalized account yet: wait")?;
+        let v = decode_vault(&bytes).ok_or("the account does not decode")?;
+        let t = project(&v, f);
         if t.v.mode != frccr_wallet::MODE_MAIN { return Err("the account is not on its main track".into()); }
         match frccr_wallet::decode_claim(&bytes) {
             None => return Err("the account predates recovery claims: migrate it first".into()),
-            Some(c) if c != 0 => return Err("a recovery claim is already pending".into()),
+            Some(c) if c != 0 => return Err("a recovery claim is pending: finish or cancel it first".into()),
             Some(_) => {}
         }
-        let (i, j) = (t.v.rec.i, t.v.rec.j);
-        let (s, hd, path) = self.wallet.claim_parts(t.v.epoch, i, j).map_err(|e| e.to_string())?;
-        self.send(vec![ix::recovery_claim(&self.program, &self.vault, i, j, &s, &hd, &path)?])
+        if !fr::machine::bare_spare(t.v.rec.j, t.v.params.attempts()) {
+            return Err("the recovery key has no attempt to spare: rotate to new keys instead".into());
+        }
+        Ok((t.v.epoch, t.v.rec.i, t.v.rec.j))
     }
 
     /// Veto with this device's key: the held action and any heir claim are cancelled, and from the recovery key the
@@ -594,10 +609,9 @@ impl Engine {
             let out = self.run(&Request::new(fr::Kind::Veto), None, Duration::from_secs(240));
             return if out.done { Ok("vetoed".into()) } else { Err(out.refused.map(String::from).unwrap_or_else(|| out.errors.join("; "))) };
         }
-        let tr = t.v.rec;
-        if u64::from(tr.j) + 1 >= t.v.params.attempts() { return Err("no attempt to spare at this step: act first, then veto".into()); }
-        let (s, hd, path) = self.wallet.claim_parts(t.v.epoch, tr.i, tr.j).map_err(|e| e.to_string())?;
-        self.send(vec![ix::veto(&self.program, &self.vault, self.wallet.track, tr.i, tr.j, &s, &hd, &path)?])
+        let (epoch, i, j) = self.bare_recovery()?;
+        let (s, hd, path) = self.wallet.claim_parts(epoch, i, j).map_err(|e| e.to_string())?;
+        self.send(vec![ix::veto(&self.program, &self.vault, self.wallet.track, i, j, &s, &hd, &path)?])
     }
 
     /// The guard as the account holds it now, in the holder's terms; None for an account whose program has no guard.

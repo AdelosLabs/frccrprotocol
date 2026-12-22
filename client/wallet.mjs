@@ -294,11 +294,33 @@ export class Wallet {
       const r = await this.run({ requestId: crypto.getRandomValues(new Uint8Array(16)), kind: { type: 'veto' } }, opts);
       return r.done ? { ok: true } : { ok: false, err: this.lastRevealErr || this.lastCommitErr || r.log.join('>') };
     }
-    const L = await this.latest();
-    const T = F.project(L.v, L.slot, this.track);
-    if (!T.cur) return { ok: false, err: 'no such track' };
-    const i = Number(T.cur.i), j = T.cur.j, c = this.ctx(T.epoch, i, j), s = F.secret(this.key, c);
-    return send(this.rpcC, this.payer, [F.ixVeto(await this.vault(), this.track, i, j, s, F.head(c, s), this.tree(T.epoch, i).path(j))]);
+    const b = await this.bareRecovery();
+    if (!b.ok) return b;
+    const { i, j, epoch } = b, c = this.ctx(epoch, i, j), s = F.secret(this.key, c);
+    return send(this.rpcC, this.payer, [F.ixVeto(await this.vault(), this.track, i, j, s, F.head(c, s), this.tree(epoch, i).path(j))]);
+  }
+
+  /** Rule D for bare reveals. A bare recovery reveal publishes its secret when it is sent, whether or not it lands, so
+   * the wallet sends one only when the finalized view, identical across every provider, shows the account in main
+   * mode, no claim pending, and two recovery attempts after the current one (frccr_core::machine::bare_spare). The
+   * exposed attempt is then never above the program's current one, and entering recovery mode skips past it. */
+  async bareRecovery() {
+    if (this.track !== F.TRACK_RECOVERY) return { ok: false, err: 'only the recovery key reveals bare' };
+    const fin = await this.finalized();
+    if (!fin) return { ok: false, err: 'providers disagree on the finalized account, or it is missing: wait' };
+    const T = F.project(fin.v, fin.f, F.TRACK_RECOVERY);
+    if (T.mode !== 0) return { ok: false, err: 'the account is not in main mode' };
+    if (T.claimAt !== 0n) return { ok: false, err: 'a recovery claim is pending: a recovery-key veto would be refused, and sending it would expose the next attempt' };
+    if (!T.cur || !F.bareSpare(T.cur.j, T.params)) return { ok: false, err: 'no recovery attempt to spare' };
+    return { ok: true, i: Number(T.cur.i), j: T.cur.j, epoch: T.epoch };
+  }
+
+  /** Start a recovery claim with the recovery key (bare, under the same rule as a recovery veto). */
+  async claim() {
+    const b = await this.bareRecovery();
+    if (!b.ok) return b;
+    const { i, j, epoch } = b, c = this.ctx(epoch, i, j), s = F.secret(this.key, c);
+    return send(this.rpcC, this.payer, [F.ixRecoveryClaim(await this.vault(), i, j, s, F.head(c, s), this.tree(epoch, i).path(j))]);
   }
 
   /** Repeat `step` until the request is final (or time runs out). */

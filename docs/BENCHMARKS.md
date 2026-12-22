@@ -105,3 +105,24 @@ plain JavaScript 12.4 s. Ship the WebAssembly core; the JavaScript wallet is a r
 
 Sources: Blueshift Falcon and Quorum figures as reported in K. M. Grey, "How Is Solana Preparing for Q-Day?" (Nov
 2026) and quorum.cx; SLH-DSA from J. Yano, ePrint 2025/1741.
+
+## A native SHAKE256 (SIMD-0788), computed
+
+Each 48-byte hash is two `sol_keccak256` calls today (`H(x) = K(0||x) || K(1||x)[..16]`). SIMD-0788 proposes
+`sol_shake256` with the same absorb cost as `sol_keccak256` (85 plus, per slice, the larger of 10 and half its length)
+and a squeeze cost of `(out_len - 1) / 136 * 130 + out_len / 8`, which is 6 for 48 bytes. One call would then give the
+whole 48-byte output. Applied to the exact slices a reveal hashes (head, leaf, 16 tree nodes, commitment), from the
+formulas only, not run on a patched validator:
+
+| Reveal | Hashing now | With `sol_shake256` | Saved |
+|---|---|---|---|
+| flat tree, `2^16` attempts, transfer | 7,118 CU | 3,673 CU | 3,445 (48%) |
+| banded tree, attempt 0, transfer | 1,548 CU | 798 CU | 750 (48%) |
+
+Against the measured Pinocchio action above (14,243 CU), the flat reveal would drop from 12,402 to about 8,960 CU and
+the action to about 10,800, about 24% less; on Anchor about 14% less. Hashing is a little over half of a Pinocchio reveal,
+so a native SHAKE256 helps, but it does not change the order of magnitude, and nothing else in the protocol needs it.
+`sol_keccak_p1600` (SIMD-0579) helps us less: a tree node absorbs 161 bytes, over one 136-byte rate block, so it needs
+two permutations (260 CU) plus the sponge's glue in the program, against 191 CU for one `sol_shake256` call. Moving to
+SHAKE256 would be a new suite with new role tags, so it waits until the syscall is live, and accounts already enrolled
+keep the Keccak-256 suite. The cost formulas are the ones published with the SIMD and its reference benchmark.

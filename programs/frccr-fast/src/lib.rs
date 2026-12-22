@@ -285,7 +285,7 @@ impl<'a> Vault<'a> {
         self.d[O_MODE] = mode;
         if clear && mode == MODE_RECOVERY { // the main track just ran out
             let r = O_REC + 8;
-            let rj = m::enter_recovery(u32_at(self.d, r), a, self.claim_at() != 0);
+            let rj = m::enter_recovery(u32_at(self.d, r), a);
             put_u32(self.d, r, rj);
         }
         if clear { put_u64(self.d, O_CLAIM, 0); }
@@ -810,10 +810,10 @@ fn veto(accounts: &[AccountView], r: &mut Rd) -> ProgramResult {
     v.advance(s);
     require!(v.mode() == MODE_MAIN, E::WrongTrack);
     require!(track == fr::TRACK_RECOVERY, E::WrongTrack); // main and device keys veto with Kind::Veto
-    require!(v.claim_at() == 0, E::ClaimPending); // veto first, then claim: nothing bare follows a landed claim
+    require!(v.claim_at() == 0, E::ClaimPending); // veto first, then claim
     let (ti, tj, root) = v.get_track(track).ok_or(E::WrongTrack)?;
     require!(ti == i && tj == j, E::NotCurrent);
-    require!((j as u64).saturating_add(1) < v.attempts(), E::NoAttemptToSpare);
+    require!(m::bare_spare(j, v.attempts()), E::NoAttemptToSpare); // room for the skip and a rotation
     require!(v.path_len(j) == Some(path.len()), E::BadPath);
     let cx = v.ctx(track, i, j);
     require!(fr::flat::head(&cx, &secret) == head, E::BadCredential);
@@ -1030,6 +1030,10 @@ fn recovery_finish(accounts: &[AccountView]) -> ProgramResult {
     v.advance(s);
     m::may_finish(v.mode(), v.claim_at(), s, v.delay()).map_err(merr)?;
     v.d[O_MODE] = MODE_RECOVERY;
+    // a recovery-key veto refused while the claim was pending still published its secret: skip that attempt
+    let r = O_REC + 8;
+    let rj = m::enter_recovery(u32_at(v.d, r), v.attempts());
+    put_u32(v.d, r, rj);
     put_u64(v.d, O_CLAIM, 0);
     put_u64(v.d, O_OPEN, NONE);
     v.d[O_CLEN] = 0;

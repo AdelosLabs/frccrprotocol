@@ -26,6 +26,6 @@ run() { # name flag expectation [lemma that must be falsified, default no_forger
   fi
 }
 run base "" verified
-for v in EARLY_REVEAL UNFINAL REUSE LATE_COMMIT UNBOUND_RID BARE_VETO NO_SKIP; do run "$v" "$v" falsified; done
+for v in EARLY_REVEAL UNFINAL REUSE LATE_COMMIT UNBOUND_RID BARE_VETO NO_SKIP NO_FINISH_SKIP; do run "$v" "$v" falsified; done
 run NO_DEDUP NO_DEDUP falsified at_most_once
-[ $ok = 1 ] && echo "RESULT: base verified, all eight weakened designs attacked" || echo "RESULT: something unexpected, see proofs/out/"
+[ $ok = 1 ] && echo "RESULT: base verified, all nine weakened designs attacked" || echo "RESULT: something unexpected, see proofs/out/"

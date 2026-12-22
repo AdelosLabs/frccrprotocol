@@ -19,6 +19,10 @@ export const SHAPE_BANDED = 0x80, SHAPE_RESERVED = 0x60, MAX_HEIGHT = 20;
 export const height = (p) => p.a_log2 & 0x7f;
 export const banded = (p) => (p.a_log2 & SHAPE_BANDED) !== 0;
 export const attempts = (p) => 2 ** height(p);
+/** frccr_core::machine::enter_recovery: every way into recovery mode skips the recovery attempt that was current. */
+export const enterRecovery = (j, p) => (j + 1 < attempts(p) ? j + 1 : j);
+/** frccr_core::machine::bare_spare: a bare recovery reveal at attempt j needs two attempts after it. */
+export const bareSpare = (j, p) => j + 2 < attempts(p);
 export const TRACK_MAIN = 0, TRACK_RECOVERY = 1;
 
 export const cat = (...xs) => { const n = xs.reduce((a, x) => a + x.length, 0); const o = new Uint8Array(n); let p = 0; for (const x of xs) { o.set(x, p); p += x.length; } return o; };
@@ -236,6 +240,8 @@ export const ixVeto = (vault, track, i, j, s, hd, path) => ({ programAddress: PR
 /** Start a recovery claim: the recovery key's current credential, revealed directly (programs/frccr `recovery_claim`). */
 export const ixRecoveryClaim = (vault, i, j, s, hd, path) => ({ programAddress: PROGRAM, accounts: [W(vault)],
   data: cat(disc('recovery_claim'), u64(i), u32(j), s, hd, vec(path)) });
+/** Finish a recovery claim once its wait is over (programs/frccr `recovery_finish`); anyone may send it. */
+export const ixRecoveryFinish = (vault) => ({ programAddress: PROGRAM, accounts: [W(vault)], data: disc('recovery_finish') });
 /** Veto with a hash chain: who 0 or 1 a guardian (the payer pays the veto deposit), 2 the duress code. */
 export const ixVetoChain = (vault, payer, who, x) => ({ programAddress: PROGRAM, accounts: [W(vault), ...payerSys(payer)],
   data: cat(disc('veto_chain'), u8(who), x) });
@@ -363,7 +369,11 @@ export function project(v, slot, track) {
     } else {
       const t = ot === TRACK_RECOVERY ? s.rec : s.main;
       t.j += 1;
-      if (t.j >= attempts(s.params)) s.mode = s.mode === 0 ? 1 : 2;
+      if (t.j >= attempts(s.params)) {
+        // entering recovery mode skips the recovery attempt that was current (frccr_core::machine::enter_recovery)
+        if (s.mode === 0) s.rec.j = enterRecovery(s.rec.j, s.params);
+        s.mode = s.mode === 0 ? 1 : 2;
+      }
     }
   }
   const tr = track ?? (s.mode === 1 ? TRACK_RECOVERY : TRACK_MAIN);

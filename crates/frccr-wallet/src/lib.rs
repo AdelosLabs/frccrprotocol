@@ -126,7 +126,11 @@ pub fn project(v: &Vault, slot: u64) -> Projected {
                 let exhausted = t.j as u64 >= v.params.attempts();
                 v.open_at = NONE;
                 v.c.clear();
-                if exhausted { v.mode = if rec { MODE_FROZEN } else { MODE_RECOVERY }; }
+                if exhausted {
+                    v.mode = if rec { MODE_FROZEN } else { MODE_RECOVERY };
+                    // the program skips the recovery attempt that was current (frccr_core::machine::enter_recovery)
+                    if !rec { v.rec.j = fr::machine::enter_recovery(v.rec.j, v.params.attempts()); }
+                }
             }
             Phase::Idle
         };
