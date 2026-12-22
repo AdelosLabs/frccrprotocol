@@ -82,7 +82,7 @@ things:
   an attempt to land on and the rotation always has a secret nobody has seen.
 
 The wallets supply the third part: they send a bare recovery reveal only when the finalized view, identical across
-every provider, shows main mode, no claim pending and an attempt to spare. Veto first, then claim. The argument needs
+every provider, shows main mode, no claim pending and two attempts left after the current one. Veto first, then claim. The argument needs
 one thing from this rule: the attempt a wallet reveals is never ahead of the program's current one. A wallet that
 trusted a single lying provider could be told the counter is further on than it is and reveal a future attempt, which
 no skip can cover; requiring every provider to agree on the finalized account is the same assumption Rule D makes
