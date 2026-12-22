@@ -18,14 +18,16 @@ functions: F/2, H1/2, fst/1, pair/2, snd/1
 equations: fst(<x.1, x.2>) = x.1, snd(<x.1, x.2>) = x.2
 
 rule (modulo E) Register:
-   [ Fr( ~k ), Fr( ~a ) ]
+   [ Fr( ~k ), Fr( ~kr ), Fr( ~a ) ]
   --[ Registered( ~a, ~k ) ]->
-   [ !Key( ~a, ~k ), Out( ~a ) ]
+   [ !Key( ~a, ~k ), !RecKey( ~a, ~kr ), Out( ~a ) ]
 
   /* has exactly the trivial AC variant */
 
 rule (modulo E) Corrupt:
-   [ !Key( a, k ) ] --[ Corrupt( a ) ]-> [ Out( k ) ]
+   [ !Key( a, k ), !RecKey( a, kr ) ]
+  --[ Corrupt( a ) ]->
+   [ Out( <k, kr> ) ]
 
   /* has exactly the trivial AC variant */
 
@@ -63,6 +65,41 @@ rule (modulo E) Reveal:
 
   /* has exactly the trivial AC variant */
 
+rule (modulo E) RecMainAttempt:
+   [ !RecKey( a, kr ), In( i ) ]
+  --[ Once( <'recslot', a, i> ) ]->
+   [ !RecMain( a, i ) ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) RecModeAttempt:
+   [ !RecKey( a, kr ), In( i ) ]
+  --[ Once( <'recslot', a, i> ) ]->
+   [ !RecOpenable( a, i ) ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) RecOpen:
+   [ !RecOpenable( a, i ) ]
+  --[ Once( <'open', a, 'rec', i> ) ]->
+   [ !Opened( a, <'rec', i> ) ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) RecReveal:
+   [
+   !RecOpenable( a, i ), !ClosedFinal( a, <'rec', i> ), !RecKey( a, kr ),
+   !Com( a, <'rec', i>, H1(F(kr, i), <a, rid, act>) ),
+   In( <F(kr, i), rid, act> )
+   ]
+  --[
+  Once( <'accept', a, 'rec', i> ), Once( <'rid', a, rid> ),
+  Accept( a, <'rec', i>, rid, act )
+  ]->
+   [ ]
+
+  /* has exactly the trivial AC variant */
+
 rule (modulo E) OwnerCommit:
    [ !Key( a, k ), In( <i, rid, act> ) ]
   --[ Request( a, rid, act ), Committing( a, i, rid ) ]->
@@ -77,6 +114,30 @@ rule (modulo E) SeeClose:
 
 rule (modulo E) SeeOpen:
    [ !Opened( a, i ) ] --> [ !SeenClose( a, i ) ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) OwnerRecBare:
+   [ !RecKey( a, kr ), !RecMain( a, i ) ]
+  --[ RecBare( a, i ) ]->
+   [ Out( <'recbare', F(kr, i)> ) ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) OwnerRecCommit:
+   [ !RecKey( a, kr ), !RecOpenable( a, i ), In( <rid, act> ) ]
+  --[ Request( a, rid, act ), Committing( a, <'rec', i>, rid ) ]->
+   [ PendingRec( a, i, rid, act ), Out( H1(F(kr, i), <a, rid, act>) ) ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) OwnerRecReveal:
+   [
+   PendingRec( a, i, rid, act ), !RecKey( a, kr ),
+   !SeenClose( a, <'rec', i> )
+   ]
+  --[ OwnerRevealed( a, <'rec', i> ) ]->
+   [ Out( <F(kr, i), rid, act> ) ]
 
   /* has exactly the trivial AC variant */
 
@@ -121,19 +182,28 @@ guarded formula characterizing all satisfying traces:
   (#r < #t) ∧ (∀ #c. (Corrupt( a ) @ #c) ⇒ ⊥)"
 */
 simplify
-solve( !ClosedFinal( a, i ) ▶₀ #t )
-  case Close
-  solve( !Key( ~a, k.1 ) ▶₁ #t )
-    case Register
-    solve( !Com( ~a, i.1, H1(F(~k.1, i.1), <~a, rid, act>) ) ▶₂ #t )
-      case Commit
-      solve( !Key( ~a, k ) ▶₀ #r )
+solve( Accept( a, i, rid, act ) @ #t )
+  case RecReveal
+  solve( !RecOpenable( a, i ) ▶₀ #t )
+    case RecModeAttempt
+    solve( !ClosedFinal( ~a, <'rec', i> ) ▶₁ #t )
+      case Close_case_1
+      solve( !RecKey( ~a, kr ) ▶₂ #t )
         case Register
-        solve( !KU( F(~k, i.1) ) @ #vk.1 )
-          case OwnerReveal_case_1
-          solve( !KU( H1(F(~k, i.1), <~a, rid, act>) ) @ #vk.9 )
+        solve( !Com( ~a, <'rec', i>, H1(F(~kr, i), <~a, rid, act>) ) ▶₃ #t )
+          case Commit
+          solve( Request( ~a, rid, act ) @ #r )
             case OwnerCommit
-            SOLVED // trace found
+            solve( !Key( ~a, k ) ▶₀ #r )
+              case Register
+              solve( !KU( F(~kr, i.1) ) @ #vk.1 )
+                case OwnerRecReveal_case_1
+                solve( !KU( H1(F(~kr, i.1), <~a, rid, act>) ) @ #vk.9 )
+                  case OwnerRecCommit
+                  SOLVED // trace found
+                qed
+              qed
+            qed
           qed
         qed
       qed
@@ -156,19 +226,25 @@ guarded formula characterizing all counter-examples:
   (∀ #c. (Corrupt( a ) @ #c) ⇒ ⊥)"
 */
 simplify
-solve( !ClosedFinal( a, i ) ▶₀ #t )
-  case Close
-  solve( !Key( ~a, k ) ▶₁ #t )
-    case Register
-    solve( !Com( ~a, i, H1(F(~k, i), <~a, rid, act>) ) ▶₂ #t )
-      case Commit
-      solve( !KU( F(~k, i) ) @ #vk.1 )
-        case OwnerReveal_case_2
-        solve( !KU( H1(F(~k, i), <~a, rid, act>) ) @ #vk.7 )
-          case c_H1
-          solve( !KU( ~a ) @ #vk.12 )
-            case Register
-            SOLVED // trace found
+solve( Accept( a, i, rid, act ) @ #t )
+  case RecReveal
+  solve( !RecOpenable( a, i ) ▶₀ #t )
+    case RecModeAttempt
+    solve( !ClosedFinal( ~a, <'rec', i> ) ▶₁ #t )
+      case Close_case_1
+      solve( !RecKey( ~a, kr ) ▶₂ #t )
+        case Register
+        solve( !Com( ~a, <'rec', i>, H1(F(~kr, i), <~a, rid, act>) ) ▶₃ #t )
+          case Commit
+          solve( !KU( F(~kr, i) ) @ #vk.1 )
+            case OwnerRecReveal_case_2
+            solve( !KU( H1(F(~kr, i), <~a, rid, act>) ) @ #vk.8 )
+              case c_H1
+              solve( !KU( ~a ) @ #vk.13 )
+                case Register
+                SOLVED // trace found
+              qed
+            qed
           qed
         qed
       qed
@@ -187,7 +263,127 @@ guarded formula characterizing all counter-examples:
   (Accept( a, i, r1, x ) @ #p) ∧ (Accept( a, i, r2, y ) @ #q) ∧ ¬(#p = #q)"
 */
 simplify
-by contradiction /* from formulas */
+solve( (#p < #q)  ∥ (#q < #p) )
+  case case_1
+  solve( Accept( a, i, r1, x ) @ #p )
+    case RecReveal
+    solve( !RecOpenable( a, i ) ▶₀ #p )
+      case RecModeAttempt
+      solve( !ClosedFinal( ~a, <'rec', i> ) ▶₁ #p )
+        case Close_case_1
+        solve( !RecKey( ~a, kr ) ▶₂ #p )
+          case Register
+          solve( !Com( ~a, <'rec', i>, H1(F(~kr, i), <~a, r1, x>) ) ▶₃ #p )
+            case Commit
+            solve( Accept( ~a, <'rec', i>, r2, y ) @ #q )
+              case RecReveal
+              by contradiction /* cyclic */
+            qed
+          qed
+        qed
+      next
+        case Close_case_2
+        solve( !RecKey( ~a, kr ) ▶₂ #p )
+          case Register
+          solve( !Com( ~a, <'rec', i>, H1(F(~kr, i), <~a, r1, x>) ) ▶₃ #p )
+            case Commit
+            solve( Accept( ~a, <'rec', i>, r2, y ) @ #q )
+              case RecReveal
+              by contradiction /* cyclic */
+            qed
+          qed
+        qed
+      qed
+    qed
+  next
+    case Reveal
+    solve( !ClosedFinal( a, i ) ▶₀ #p )
+      case Close_case_1
+      solve( !Key( ~a, k ) ▶₁ #p )
+        case Register
+        solve( !Com( ~a, i, H1(F(~k, i), <~a, r1, x>) ) ▶₂ #p )
+          case Commit
+          solve( Accept( ~a, i, r2, y ) @ #q )
+            case Reveal
+            by contradiction /* cyclic */
+          qed
+        qed
+      qed
+    next
+      case Close_case_2
+      solve( !Key( ~a, k ) ▶₁ #p )
+        case Register
+        solve( !Com( ~a, <'rec', i>, H1(F(~k, <'rec', i>), <~a, r1, x>) ) ▶₂ #p )
+          case Commit
+          solve( Accept( ~a, <'rec', i>, r2, y ) @ #q )
+            case Reveal
+            by contradiction /* cyclic */
+          qed
+        qed
+      qed
+    qed
+  qed
+next
+  case case_2
+  solve( Accept( a, i, r1, x ) @ #p )
+    case RecReveal
+    solve( !RecOpenable( a, i ) ▶₀ #p )
+      case RecModeAttempt
+      solve( !ClosedFinal( ~a, <'rec', i> ) ▶₁ #p )
+        case Close_case_1
+        solve( !RecKey( ~a, kr ) ▶₂ #p )
+          case Register
+          solve( !Com( ~a, <'rec', i>, H1(F(~kr, i), <~a, r1, x>) ) ▶₃ #p )
+            case Commit
+            solve( Accept( ~a, <'rec', i>, r2, y ) @ #q )
+              case RecReveal
+              by contradiction /* cyclic */
+            qed
+          qed
+        qed
+      next
+        case Close_case_2
+        solve( !RecKey( ~a, kr ) ▶₂ #p )
+          case Register
+          solve( !Com( ~a, <'rec', i>, H1(F(~kr, i), <~a, r1, x>) ) ▶₃ #p )
+            case Commit
+            solve( Accept( ~a, <'rec', i>, r2, y ) @ #q )
+              case RecReveal
+              by contradiction /* cyclic */
+            qed
+          qed
+        qed
+      qed
+    qed
+  next
+    case Reveal
+    solve( !ClosedFinal( a, i ) ▶₀ #p )
+      case Close_case_1
+      solve( !Key( ~a, k ) ▶₁ #p )
+        case Register
+        solve( !Com( ~a, i, H1(F(~k, i), <~a, r1, x>) ) ▶₂ #p )
+          case Commit
+          solve( Accept( ~a, i, r2, y ) @ #q )
+            case Reveal
+            by contradiction /* cyclic */
+          qed
+        qed
+      qed
+    next
+      case Close_case_2
+      solve( !Key( ~a, k ) ▶₁ #p )
+        case Register
+        solve( !Com( ~a, <'rec', i>, H1(F(~k, <'rec', i>), <~a, r1, x>) ) ▶₂ #p )
+          case Commit
+          solve( Accept( ~a, <'rec', i>, r2, y ) @ #q )
+            case Reveal
+            by contradiction /* cyclic */
+          qed
+        qed
+      qed
+    qed
+  qed
+qed
 
 lemma at_most_once:
   all-traces
@@ -202,7 +398,129 @@ guarded formula characterizing all counter-examples:
   ¬(#p = #q)"
 */
 simplify
-by contradiction /* from formulas */
+solve( (#p < #q)  ∥ (#q < #p) )
+  case case_1
+  solve( Accept( a, i, rid, x ) @ #p )
+    case RecReveal
+    solve( !RecOpenable( a, i ) ▶₀ #p )
+      case RecModeAttempt
+      solve( !ClosedFinal( ~a, <'rec', i> ) ▶₁ #p )
+        case Close_case_1
+        solve( !RecKey( ~a, kr ) ▶₂ #p )
+          case Register
+          solve( !Com( ~a, <'rec', i>, H1(F(~kr, i), <~a, rid, x>) ) ▶₃ #p )
+            case Commit
+            solve( Accept( ~a, j, rid, y ) @ #q )
+              case RecReveal
+              by contradiction /* cyclic */
+            qed
+          qed
+        qed
+      next
+        case Close_case_2
+        solve( !RecKey( ~a, kr ) ▶₂ #p )
+          case Register
+          solve( !Com( ~a, <'rec', i>, H1(F(~kr, i), <~a, rid, x>) ) ▶₃ #p )
+            case Commit
+            solve( Accept( ~a, j, rid, y ) @ #q )
+              case RecReveal
+              by contradiction /* cyclic */
+            qed
+          qed
+        qed
+      qed
+    qed
+  next
+    case Reveal
+    solve( !ClosedFinal( a, i ) ▶₀ #p )
+      case Close_case_1
+      solve( !Key( ~a, k ) ▶₁ #p )
+        case Register
+        solve( !Com( ~a, i, H1(F(~k, i), <~a, rid, x>) ) ▶₂ #p )
+          case Commit
+          solve( Accept( ~a, j, rid, y ) @ #q )
+            case Reveal
+            by contradiction /* cyclic */
+          qed
+        qed
+      qed
+    next
+      case Close_case_2
+      solve( !Key( ~a, k ) ▶₁ #p )
+        case Register
+        solve( !Com( ~a, <'rec', i>, H1(F(~k, <'rec', i>), <~a, rid, x>)
+               ) ▶₂ #p )
+          case Commit
+          solve( Accept( ~a, j, rid, y ) @ #q )
+            case Reveal
+            by contradiction /* cyclic */
+          qed
+        qed
+      qed
+    qed
+  qed
+next
+  case case_2
+  solve( Accept( a, i, rid, x ) @ #p )
+    case RecReveal
+    solve( !RecOpenable( a, i ) ▶₀ #p )
+      case RecModeAttempt
+      solve( !ClosedFinal( ~a, <'rec', i> ) ▶₁ #p )
+        case Close_case_1
+        solve( !RecKey( ~a, kr ) ▶₂ #p )
+          case Register
+          solve( !Com( ~a, <'rec', i>, H1(F(~kr, i), <~a, rid, x>) ) ▶₃ #p )
+            case Commit
+            solve( Accept( ~a, j, rid, y ) @ #q )
+              case RecReveal
+              by contradiction /* cyclic */
+            qed
+          qed
+        qed
+      next
+        case Close_case_2
+        solve( !RecKey( ~a, kr ) ▶₂ #p )
+          case Register
+          solve( !Com( ~a, <'rec', i>, H1(F(~kr, i), <~a, rid, x>) ) ▶₃ #p )
+            case Commit
+            solve( Accept( ~a, j, rid, y ) @ #q )
+              case RecReveal
+              by contradiction /* cyclic */
+            qed
+          qed
+        qed
+      qed
+    qed
+  next
+    case Reveal
+    solve( !ClosedFinal( a, i ) ▶₀ #p )
+      case Close_case_1
+      solve( !Key( ~a, k ) ▶₁ #p )
+        case Register
+        solve( !Com( ~a, i, H1(F(~k, i), <~a, rid, x>) ) ▶₂ #p )
+          case Commit
+          solve( Accept( ~a, j, rid, y ) @ #q )
+            case Reveal
+            by contradiction /* cyclic */
+          qed
+        qed
+      qed
+    next
+      case Close_case_2
+      solve( !Key( ~a, k ) ▶₁ #p )
+        case Register
+        solve( !Com( ~a, <'rec', i>, H1(F(~k, <'rec', i>), <~a, rid, x>)
+               ) ▶₂ #p )
+          case Commit
+          solve( Accept( ~a, j, rid, y ) @ #q )
+            case Reveal
+            by contradiction /* cyclic */
+          qed
+        qed
+      qed
+    qed
+  qed
+qed
 
 lemma collision_both_execute:
   exists-trace
@@ -224,31 +542,49 @@ guarded formula characterizing all satisfying traces:
   (¬(r1 = r2)) ∧ (¬(i = j)) ∧ (∀ #c. (Corrupt( a ) @ #c) ⇒ ⊥)"
 */
 simplify
-solve( !Key( a, k ) ▶₀ #c1 )
-  case Register
-  solve( !Key( ~a, k.1 ) ▶₀ #c2 )
+solve( Committing( a, i, r1 ) @ #c1 )
+  case OwnerCommit
+  solve( !Key( a, k ) ▶₀ #c1 )
     case Register
-    solve( !ClosedFinal( ~a, i ) ▶₀ #p )
-      case Close
-      solve( !Key( ~a, k.1 ) ▶₁ #p )
+    solve( Committing( ~a, i, r2 ) @ #c2 )
+      case OwnerCommit
+      solve( !Key( ~a, k.1 ) ▶₀ #c2 )
         case Register
-        solve( !Com( ~a, i, H1(F(~k, i), <~a, r1, x>) ) ▶₂ #p )
-          case Commit
-          solve( !ClosedFinal( ~a, j ) ▶₀ #q )
-            case Close
-            solve( !Key( ~a, k.1 ) ▶₁ #q )
-              case Register
-              solve( !Com( ~a, j, H1(F(~k, j), <~a, r2, y>) ) ▶₂ #q )
-                case Commit
-                solve( !KU( F(~k, i) ) @ #vk.13 )
-                  case OwnerReveal_case_1
-                  solve( !KU( F(~k, j) ) @ #vk.16 )
-                    case OwnerReveal_case_1
-                    solve( !KU( H1(F(~k, i), <~a, r1, x>) ) @ #vk.18 )
-                      case OwnerCommit
-                      solve( !KU( H1(F(~k, j), <~a, r2, y>) ) @ #vk.22 )
-                        case OwnerCommit
-                        SOLVED // trace found
+        solve( Accept( ~a, i, r1, x ) @ #p )
+          case RecReveal
+          solve( !RecOpenable( ~a, i ) ▶₀ #p )
+            case RecModeAttempt
+            solve( !ClosedFinal( ~a, <'rec', i> ) ▶₁ #p )
+              case Close_case_1
+              solve( !RecKey( ~a, kr ) ▶₂ #p )
+                case Register
+                solve( !Com( ~a, <'rec', i>, H1(F(~kr, i), <~a, r1, x>) ) ▶₃ #p )
+                  case Commit
+                  solve( Accept( ~a, j, r2, y ) @ #q )
+                    case RecReveal
+                    solve( !RecOpenable( ~a, i.1 ) ▶₀ #q )
+                      case RecModeAttempt
+                      solve( !ClosedFinal( ~a, <'rec', i.1> ) ▶₁ #q )
+                        case Close_case_1
+                        solve( !RecKey( ~a, kr.1 ) ▶₂ #q )
+                          case Register
+                          solve( !Com( ~a, <'rec', i.1>, H1(F(~kr, i.1), <~a, r2, y>) ) ▶₃ #q )
+                            case Commit
+                            solve( !KU( F(~kr, i) ) @ #vk.13 )
+                              case OwnerRecReveal_case_1
+                              solve( !KU( H1(F(~kr, i), <~a, r1, x>) ) @ #vk.18 )
+                                case OwnerRecCommit
+                                solve( !KU( F(~kr, i.1) ) @ #vk.19 )
+                                  case OwnerRecReveal_case_1
+                                  solve( !KU( H1(F(~kr, i.1), <~a, r2, y>) ) @ #vk.22 )
+                                    case OwnerRecCommit
+                                    SOLVED // trace found
+                                  qed
+                                qed
+                              qed
+                            qed
+                          qed
+                        qed
                       qed
                     qed
                   qed
@@ -279,12 +615,12 @@ summary of summaries:
 
 analyzed: proofs/frccr.spthy
 
-  processing time: 1.31s
+  processing time: 13.39s
   
-  executable (exists-trace): verified (8 steps)
-  no_forgery (all-traces): falsified - found trace (8 steps)
-  one_action_per_attempt (all-traces): verified (2 steps)
-  at_most_once (all-traces): verified (2 steps)
-  collision_both_execute (exists-trace): verified (14 steps)
+  executable (exists-trace): verified (11 steps)
+  no_forgery (all-traces): falsified - found trace (10 steps)
+  one_action_per_attempt (all-traces): verified (42 steps)
+  at_most_once (all-traces): verified (42 steps)
+  collision_both_execute (exists-trace): verified (20 steps)
 
 ==============================================================================

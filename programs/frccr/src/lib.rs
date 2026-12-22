@@ -355,16 +355,21 @@ pub mod frccr {
         Ok(())
     }
 
-    /// Veto with a key: a bare reveal of the current attempt's credential on the main track, a device track or the
-    /// recovery track, with one fixed effect, like the recovery claim, so a copy taken from the mempool can only veto
-    /// again. The attempt is retired (its window, if open, is closed and its deposits stay), so the credential is never
-    /// current again. Any veto cancels the held action and any heir claim; the recovery key's also locks the account
-    /// until the recovery track rotates. The last attempt of a cell is kept for a reveal.
+    /// Veto with the recovery key: a bare reveal of the recovery track's current credential, with one fixed effect
+    /// (cancel the held action and any heir claim, and lock the account until the recovery track rotates). The attempt
+    /// is retired when this lands. A copy that is withheld instead exposes a recovery credential, which is harmless in
+    /// main mode because the recovery track cannot commit there, and every way into recovery mode skips the attempt
+    /// that was current (`machine::enter_recovery`). Refused while a claim is pending, so the attempt a finished claim
+    /// leaves current was never exposed. The last attempt of a cell is kept for a reveal.
+    /// A main or device key never vetoes this way: a bare reveal of its credential could be withheld and reused under
+    /// a commitment for a different action. It reveals `Kind::Veto`, an action like any other.
     pub fn veto(ctx: Context<Poke>, track: u8, i: u64, j: u32, secret: [u8; 48], head: [u8; 48], path: Vec<[u8; 48]>) -> Result<()> {
         let slot = Clock::get()?.slot;
         let v = &mut ctx.accounts.vault;
         v.advance(slot);
         require!(v.mode == MODE_MAIN, E::WrongTrack);
+        require!(track == fr::TRACK_RECOVERY, E::WrongTrack); // main and device keys veto with Kind::Veto
+        require!(v.claim_at == 0, E::ClaimPending); // veto first, then claim: nothing bare follows a landed claim
         let t = v.get_track(track).ok_or(error!(E::WrongTrack))?;
         require!(t.i == i && t.j == j, E::NotCurrent);
         let p = v.params.core();
@@ -375,8 +380,7 @@ pub mod frccr {
         require!(fr::proved_root(&p, &cx, &head, &path) == Some(t.root), E::BadCredential);
         v.set_track(track, Track { i, j: j + 1, root: t.root });
         if v.open_at != NONE && v.open_track() == track { v.open_at = NONE; v.c_len = 0; }
-        let who = if track == fr::TRACK_RECOVERY { guard::Vetoer::Recovery } else { guard::Vetoer::Everyday };
-        guard::veto(&mut v.guard, who, None).map_err(gerr)?;
+        guard::veto(&mut v.guard, guard::Vetoer::Recovery, None).map_err(gerr)?;
         emit!(Vetoed { label: v.label, who: track, slot });
         Ok(())
     }
@@ -526,7 +530,8 @@ fn execute<'info>(vault_info: &AccountInfo<'info>, vault_key: &Pubkey, label: &[
             // state changes only, applied before the run (`Vault::effects`)
             fr::Kind::Rotate { .. } | fr::Kind::Noop | fr::Kind::SessionGrant { .. } | fr::Kind::SessionGrantFalcon { .. }
             | fr::Kind::SessionGrantWots { .. } | fr::Kind::SessionRevoke | fr::Kind::SetPolicy { .. } | fr::Kind::SetGuardians { .. }
-            | fr::Kind::SetDuress { .. } | fr::Kind::SetHeir { .. } | fr::Kind::AddDevice { .. } | fr::Kind::RevokeDevice { .. } => {}
+            | fr::Kind::SetDuress { .. } | fr::Kind::SetHeir { .. } | fr::Kind::AddDevice { .. } | fr::Kind::RevokeDevice { .. }
+            | fr::Kind::Veto => {}
             // the decoder never puts these inside a batch or under a wrapper twice
             fr::Kind::Batch(_) | fr::Kind::Solo(_) | fr::Kind::Bound { .. } => return err!(E::BadAction),
         }
@@ -761,6 +766,7 @@ impl Vault {
         tr.j += 1;
         if tr.j as u64 >= a {
             self.mode = if t == fr::TRACK_MAIN { MODE_RECOVERY } else { MODE_FROZEN };
+            if self.mode == MODE_RECOVERY { self.rec.j = fr::machine::enter_recovery(self.rec.j, a, self.claim_at != 0); }
             self.claim_at = 0;
         }
     }

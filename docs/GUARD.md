@@ -45,12 +45,12 @@ account for good.
 
 ### Vetoes, and rank
 
-A veto is a bare reveal with one fixed effect, the same pattern as the recovery claim, so a copy taken from the mempool
-can only veto again. Veto credentials:
+Veto credentials:
 
-1. **The everyday key** (main track or a device branch): reveals the current attempt's credential, which retires that
-   attempt and closes any open window, so the revealed secret is never current again.
-2. **The recovery key**: the same on the recovery track. It also **locks** the account: held actions cannot mature, and
+1. **The everyday key** (main track or a device branch): a `Veto` action (tag 18), committed and revealed like any
+   other action. It cancels the held action and any heir claim and moves nothing, so it executes at once even on a
+   locked account. A bare `veto` instruction from these tracks is refused (`WrongTrack`, 6002).
+2. **The recovery key**: a bare reveal of the recovery track's current credential. It also **locks** the account: held actions cannot mature, and
    every value-moving action is held, until the recovery track rotates the keys. This is the rank that settles Fable's
    open point: a thief holding the everyday seed can veto the owner, but the owner's recovery veto outranks it.
 3. **A guardian** (up to two): a hash-chain credential that can veto and do nothing else. A guardian veto pays a
@@ -62,10 +62,19 @@ While the account is locked, the everyday key and its devices can no longer canc
 recovery key always reaches the rotation: the claim runs its full wait, the account moves to its recovery track, and
 the rotation there clears the lock.
 
-A key veto reveals the attempt's credential, so it is exposed in the mempool before it lands, as a reveal is. Whoever
-copies it can at most commit to that attempt; the veto retires the attempt when it lands, so the copy can only be
-used if the veto is kept out for longer than the commit window, which is the censorship bound the reveal already
-relies on.
+Why the everyday key does not use a bare reveal: an earlier version let it, on the argument that a copy taken from the
+mempool could only veto again. That was wrong. A veto the adversary withholds, instead of including, leaves the attempt
+current with its secret known, and the adversary commits its own action under that secret and reveals it after the
+close: a forgery that needs no finality violation. Tamarin attacks that design (`proofs/frccr.spthy`, variant
+`BARE_VETO`).
+
+The recovery key's bare veto is safe for a different reason. In main mode the recovery track cannot commit, so a
+withheld recovery veto or claim can only be replayed as itself. The danger is recovery mode, where the recovery track
+commits. So an attempt current in main mode is never used in recovery mode: when the main track runs out with no claim
+pending, the recovery track skips its current attempt if one is to spare
+(`frccr_core::machine::enter_recovery`), and while a claim is pending the recovery veto is refused (`ClaimPending`,
+6025), so the owner vetoes first and then claims. Checked in Lean (`proofs/lean/Frccr/Claim.lean`,
+`recovery_unexposed`, and `twin_no_skip` for the version without the skip) and in Tamarin (variant `NO_SKIP`).
 
 A veto also cancels a pending inheritance claim.
 

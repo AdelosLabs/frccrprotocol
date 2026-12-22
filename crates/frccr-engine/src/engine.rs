@@ -588,7 +588,13 @@ impl Engine {
         let (bytes, _, t) = self.now()?;
         if t.v.mode != frccr_wallet::MODE_MAIN { return Err("the account is not on its main track".into()); }
         if frccr_wallet::alarms::guard_region(&bytes).is_none() { return Err("this account's program has no veto".into()); }
-        let tr = if self.wallet.track == fr::TRACK_RECOVERY { t.v.rec } else { t.v.main };
+        if self.wallet.track != fr::TRACK_RECOVERY {
+            // A main or device key vetoes with an action like any other, committed and revealed after finality. A bare
+            // reveal of its credential could be withheld and reused under a commitment for a different action.
+            let out = self.run(&Request::new(fr::Kind::Veto), None, Duration::from_secs(240));
+            return if out.done { Ok("vetoed".into()) } else { Err(out.refused.map(String::from).unwrap_or_else(|| out.errors.join("; "))) };
+        }
+        let tr = t.v.rec;
         if u64::from(tr.j) + 1 >= t.v.params.attempts() { return Err("no attempt to spare at this step: act first, then veto".into()); }
         let (s, hd, path) = self.wallet.claim_parts(t.v.epoch, tr.i, tr.j).map_err(|e| e.to_string())?;
         self.send(vec![ix::veto(&self.program, &self.vault, self.wallet.track, tr.i, tr.j, &s, &hd, &path)?])

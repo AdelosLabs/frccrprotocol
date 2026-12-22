@@ -286,9 +286,14 @@ export class Wallet {
     return out;
   }
 
-  /** Veto: reveal the credential of this track's current attempt (main, recovery or this device's track). Cancels the
-   * held action and any heir claim; the recovery key's veto also locks the account until the recovery track rotates. */
-  async veto() {
+  /** Veto: cancel the held action and any heir claim. A main or device key runs `{ type: 'veto' }` as an ordinary
+   * committed action (a bare reveal of its credential could be withheld and reused for a different action). The
+   * recovery key reveals its current credential directly, which also locks the account until the recovery track rotates. */
+  async veto(opts = {}) {
+    if (this.track !== F.TRACK_RECOVERY) {
+      const r = await this.run({ requestId: crypto.getRandomValues(new Uint8Array(16)), kind: { type: 'veto' } }, opts);
+      return r.done ? { ok: true } : { ok: false, err: this.lastRevealErr || this.lastCommitErr || r.log.join('>') };
+    }
     const L = await this.latest();
     const T = F.project(L.v, L.slot, this.track);
     if (!T.cur) return { ok: false, err: 'no such track' };

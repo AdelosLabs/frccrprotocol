@@ -419,16 +419,17 @@ async function main() {
 
   // S8 + S9: exhaustion moves to recovery; recovery can only rotate; after rotation a new key works
   if (want('S8')) {
-    const P1 = { ...P, a_log2: SHAPE | 1 };
+    const P1 = { ...P, a_log2: SHAPE | 2 }; // 4 attempts: entering recovery by exhaustion skips one (machine::enter_recovery)
     const a = await newAccount(P1, payer);
     const atk = await funded(5);
-    for (let k = 0; k < 2; k++) {
+    for (let k = 0; k < 4; k++) {
       await send(rpc, atk, [F.ixCommit(a.vault, atk, 0, 0, k, new Uint8Array(randomBytes(64)))]);
       await untilDead(a.vault);
     }
     await send(rpc, atk, [F.ixPoke(a.vault)]);
     const v = await state(a.vault);
     check('S8 burning every attempt moves the account to recovery, not to the attacker', v.mode === 1, `mode ${v.mode}`);
+    check('S8b entering recovery skips the recovery attempt a withheld bare reveal could have exposed', v.rec.j === 1, `rec.j ${v.rec.j}`);
     // recovery may not move funds
     const badTo = (await generateKeyPairSigner()).address;
     const badReq = { requestId: rid(), kind: transferKind(badTo, 1_000_000n) };

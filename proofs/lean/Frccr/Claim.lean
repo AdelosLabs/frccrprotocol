@@ -10,8 +10,15 @@ Ported from proofs/ec/Recovery.ec and proofs/ec/Claim.ec, which transcribe progr
   claim      the recovery key opens a claim: needs main, no claim pending, and a recovery attempt to spare after this
              one (rj + 1 < A). It burns one recovery attempt and records the slot (at least 1).
   finish     anyone ends a claim whose wait is over (claim + D ≤ now): the account moves to recovery.
+  bare l     the recovery key's veto (programs/frccr `veto` on the recovery track, 21 December 2026): needs main, no
+             claim pending and an attempt to spare; it reveals the current recovery credential directly. If it lands
+             (l) it retires that attempt; if the adversary withholds it, the attempt stays current and its secret is
+             known. A withheld claim is the same event with l false.
   tick n     the clock moves forward by n > 0.
-`gen` counts claims ever opened and `fin` records that a claim finished; both are ghost fields.
+  When the main track runs out with no claim pending, the recovery attempt current in main mode is skipped if one is
+  to spare (machine::enter_recovery).
+`gen` counts claims ever opened and `fin` records that a claim finished; `exp` is one past the highest recovery
+attempt whose credential a bare reveal has published this epoch. All three are ghost fields.
 The adversary schedules every event, the recovery key's claims included.
 -/
 namespace Frccr.Claim
@@ -27,6 +34,7 @@ inductive Ev where
   | exec (t : Nat) (k : Kind)
   | die
   | claim
+  | bare (lands : Bool)
   | finish
   | tick (n : Nat)
 deriving DecidableEq, Repr
@@ -40,18 +48,21 @@ structure St where
   claim : Nat
   gen : Nat
   fin : Bool
+  exp : Nat
 deriving DecidableEq, Repr
 
-def init : St := ⟨0, 0, 0, 0, 0, 0, 0, false⟩
+def init : St := ⟨0, 0, 0, 0, 0, 0, 0, false, 0⟩
 
 def cur (s : St) : Nat := if s.mode = RECOVERY then 1 else 0
 
 /-- Switches for the broken twins: `cancel` (a main-track action cancels a claim), `wait` (finish waits D slots),
-`spare` (a claim keeps one recovery attempt back). -/
+`spare` (a claim keeps one recovery attempt back), `skip` (main-track exhaustion skips a possibly exposed recovery
+attempt). -/
 structure Rules where
   cancel : Bool := true
   wait : Bool := true
   spare : Bool := true
+  skip : Bool := true
 
 section
 variable (A D : Nat) (R : Rules)
@@ -60,19 +71,22 @@ def acc (s : St) : Ev → Bool
   | .exec t k => s.mode != FROZEN && t == cur s && (t != 1 || k == .rot)
   | .die => s.mode != FROZEN
   | .claim => s.mode == MAIN && s.claim == 0 && (!R.spare || decide (s.rj + 1 < A))
+  | .bare _ => s.mode == MAIN && s.claim == 0 && decide (s.rj + 1 < A)
   | .finish => s.mode == MAIN && s.claim != 0 && (!R.wait || decide (s.claim + D ≤ s.now))
   | .tick n => decide (0 < n)
 
 def eff (s : St) : Ev → St
   | .exec t k =>
-    if k = .rot then { s with mode := MAIN, epoch := s.epoch + 1, mj := 0, rj := 0, claim := 0, fin := false }
+    if k = .rot then { s with mode := MAIN, epoch := s.epoch + 1, mj := 0, rj := 0, claim := 0, fin := false, exp := 0 }
     else { s with claim := if R.cancel && t == 0 then 0 else s.claim }
   | .die =>
     if cur s = 0 then
       { s with mode := if A ≤ s.mj + 1 then RECOVERY else s.mode, mj := s.mj + 1,
-               claim := if A ≤ s.mj + 1 then 0 else s.claim }
+               claim := if A ≤ s.mj + 1 then 0 else s.claim,
+               rj := if A ≤ s.mj + 1 ∧ R.skip = true ∧ s.claim = 0 ∧ s.rj + 1 < A then s.rj + 1 else s.rj }
     else { s with mode := if A ≤ s.rj + 1 then FROZEN else s.mode, rj := s.rj + 1 }
-  | .claim => { s with rj := s.rj + 1, claim := if 1 ≤ s.now then s.now else 1, gen := s.gen + 1 }
+  | .claim => { s with rj := s.rj + 1, claim := if 1 ≤ s.now then s.now else 1, gen := s.gen + 1, exp := max s.exp (s.rj + 1) }
+  | .bare l => { s with rj := if l then s.rj + 1 else s.rj, exp := max s.exp (s.rj + 1) }
   | .finish => { s with mode := RECOVERY, claim := 0, fin := true }
   | .tick n => { s with now := s.now + n }
 
@@ -111,6 +125,7 @@ theorem step_mono (s : St) (e : Ev) : s.now ≤ (step A D s e).now ∧ s.gen ≤
     | exec t k => cases k <;> simp [eff]
     | die => simp only [eff]; split <;> simp
     | claim => simp [eff]
+    | bare l => simp [eff]
     | finish => simp [eff]
     | tick n => simp [eff]
   · simp
@@ -133,6 +148,7 @@ theorem step_keeps (s : St) (e : Ev) (hg : (step A D s e).gen = s.gen) :
     | exec t k => cases k <;> by_cases ht : t = 0 <;> simp [eff, ht]
     | die => simp only [eff]; split <;> (try split) <;> simp
     | claim => simp [eff] at hg
+    | bare l => simp [eff]
     | finish => simp [eff]
     | tick n => simp [eff]
   · rw [if_neg ha]; simp
@@ -183,6 +199,7 @@ theorem silence_or_cancel (es : List Ev) (s : St) (hg : (run A D s es).gen = s.g
         · rw [if_neg hx] at hm; omega
       | die => simp only [mexecs] at hm; omega
       | claim => simp only [mexecs] at hm; omega
+      | bare l => simp only [mexecs] at hm; omega
       | finish => simp only [mexecs] at hm; omega
       | tick n => simp only [mexecs] at hm; omega
 
@@ -227,8 +244,11 @@ def Inv (A : Nat) (s : St) : Prop :=
   ∧ (s.claim ≠ 0 → s.mode = MAIN)
   ∧ (s.mode = RECOVERY → A ≤ s.mj ∨ s.fin = true)
   ∧ (s.mode = FROZEN → A ≤ s.rj)
+  ∧ s.exp ≤ s.rj + 1 ∧ s.exp < A
+  ∧ (s.claim ≠ 0 → s.exp ≤ s.rj)
+  ∧ (s.mode = RECOVERY → s.exp ≤ s.rj)
 
-theorem inv_init : Inv A init := by simp [Inv, init, MAIN, RECOVERY, FROZEN]
+theorem inv_init (hA : 1 < A) : Inv A init := by simp [Inv, init, MAIN, RECOVERY, FROZEN]; omega
 
 theorem inv_step (hA : 1 < A) (s : St) (e : Ev) (h : Inv A s) : Inv A (step A D s e) := by
   unfold step stepR
@@ -236,12 +256,20 @@ theorem inv_step (hA : 1 < A) (s : St) (e : Ev) (h : Inv A s) : Inv A (step A D 
   · rename_i ha
     simp only [Inv, MAIN, RECOVERY, FROZEN] at h ⊢
     cases e with
-    | exec t k => cases k <;> simp_all [eff, acc, cur, MAIN, RECOVERY, FROZEN] <;> split at * <;> simp_all <;> omega
+    | exec t k =>
+      cases k <;> simp_all [eff, acc, cur, MAIN, RECOVERY, FROZEN] <;> (try omega) <;>
+        by_cases ht : t = 0 <;> simp_all <;> omega
     | die =>
-      simp only [eff, cur, RECOVERY]
-      by_cases hm : s.mode = 1 <;> simp_all [acc, FROZEN] <;> split <;> simp_all <;> omega
-    | claim => simp_all [eff, acc, MAIN]
-    | finish => simp_all [eff, RECOVERY]
+      obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8⟩ := h
+      simp only [acc, FROZEN, bne_iff_ne, ne_eq] at ha
+      unfold eff cur
+      repeat' split
+      all_goals simp only [MAIN, RECOVERY, FROZEN] at *
+      all_goals refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+      all_goals first | omega | contradiction | (simp only [true_and, and_true, not_and] at *; omega) | (intro hh; omega) | simp | (simp at *) | (intro hh; simp_all)
+    | claim => simp_all [eff, acc, MAIN] <;> omega
+    | bare l => cases l <;> simp_all [eff, acc, MAIN] <;> omega
+    | finish => simp_all [eff, acc, RECOVERY]
     | tick n => simp_all [eff]
   · exact h
 
@@ -253,7 +281,13 @@ theorem inv_run (hA : 1 < A) (es : List Ev) (s : St) (h : Inv A s) : Inv A (run 
 /-- In recovery, either the main track ran out (A deaths this epoch) or a claim finished. -/
 theorem recovery_reasons (hA : 1 < A) (es : List Ev) (h : (run A D init es).mode = RECOVERY) :
     A ≤ (run A D init es).mj ∨ (run A D init es).fin = true :=
-  (inv_run A D hA es init (inv_init A)).2.2.1 h
+  (inv_run A D hA es init (inv_init A hA)).2.2.1 h
+
+/-- Recovery mode never stands on a recovery attempt whose credential a bare reveal (a claim or the recovery key's
+veto, landed or withheld) has published: the rotation it commits to uses a secret nobody else has seen. -/
+theorem recovery_unexposed (hA : 1 < A) (es : List Ev) (h : (run A D init es).mode = RECOVERY) :
+    (run A D init es).exp ≤ (run A D init es).rj :=
+  (inv_run A D hA es init (inv_init A hA)).2.2.2.2.2.2.2 h
 
 /-- A track executes only in its own mode. -/
 theorem current_track_only (s : St) (t : Nat) (k : Kind) (hi : Inv A s) (h : acc A D {} s (.exec t k) = true) :
@@ -282,5 +316,12 @@ theorem twin_no_wait :
 theorem twin_no_spare :
     let es := [Ev.tick 1, .claim, .exec 0 .other, .claim, .exec 0 .other, .claim]
     (runR 3 10 { spare := false } init es).rj = 3 ∧ (run 3 10 init es).rj = 2 := by decide
+
+/-- Without the skip, a withheld recovery veto and a burned main track leave recovery mode on the exposed attempt;
+with it, the attempt after it is current. -/
+theorem twin_no_skip :
+    let es := [Ev.bare false, .die, .die, .die]
+    let t := runR 3 10 { skip := false } init es
+    t.mode = RECOVERY ∧ t.rj < t.exp ∧ (run 3 10 init es).mode = RECOVERY ∧ (run 3 10 init es).exp ≤ (run 3 10 init es).rj := by decide
 
 end Frccr.Claim

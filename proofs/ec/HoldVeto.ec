@@ -20,7 +20,12 @@
                   is already held, when the reveal fails (HoldBusy) and nothing changes.
      SetCap c     a revealed policy change. Tightening (c <= cap) executes at once; loosening is held.
      Exec         anyone executes the held action: needs one, not locked, and hset + T <= now.
-     Veto r       any veto credential: cancels the held action; r (the recovery key or the duress code) also locks.
+     Veto r       any veto: cancels the held action; r (the recovery key or the duress code) also locks.
+                  This file is about the hold, not credentials. Which vetoes are safe to send is in frccr.spthy: a
+                  main or device key vetoes with Kind::Veto, an action committed and revealed like any other, because
+                  a bare reveal of its credential could be withheld and reused for another action (variant BARE_VETO,
+                  attacked); the recovery key's bare veto is safe only because recovery mode never reuses an attempt
+                  that was current in main mode (variant NO_SKIP, attacked).
      Tick n       time passes.
 
    Theorem (a) hold_safety. If the action held in s executes at the end of a schedule (the same hold: hid unchanged),

@@ -150,6 +150,7 @@ export function encodeKind(k) {
   if (k.type === 'tip') return cat(u8(5), u64(k.lamports));
   if (k.type === 'session_grant') return cat(u8(6), k.key, u64(k.expiresSlot), u64(k.cap));
   if (k.type === 'session_revoke') return u8(7);
+  if (k.type === 'veto') return u8(18);
   if (k.type === 'session_grant_falcon') return cat(u8(8), k.pkHash, u64(k.expiresSlot), u64(k.cap));
   if (k.type === 'solo') return cat(u8(9), encodeKind(k.inner));
   // the guard (docs/GUARD.md)
@@ -232,6 +233,9 @@ export const ixExecuteHeld = (vault, actionBytes, remaining = []) => ({ programA
 /** Veto with a key: the bare credential of the current attempt on `track` (main, recovery or a device). */
 export const ixVeto = (vault, track, i, j, s, hd, path) => ({ programAddress: PROGRAM, accounts: [W(vault)],
   data: cat(disc('veto'), u8(track), u64(i), u32(j), s, hd, vec(path)) });
+/** Start a recovery claim: the recovery key's current credential, revealed directly (programs/frccr `recovery_claim`). */
+export const ixRecoveryClaim = (vault, i, j, s, hd, path) => ({ programAddress: PROGRAM, accounts: [W(vault)],
+  data: cat(disc('recovery_claim'), u64(i), u32(j), s, hd, vec(path)) });
 /** Veto with a hash chain: who 0 or 1 a guardian (the payer pays the veto deposit), 2 the duress code. */
 export const ixVetoChain = (vault, payer, who, x) => ({ programAddress: PROGRAM, accounts: [W(vault), ...payerSys(payer)],
   data: cat(disc('veto_chain'), u8(who), x) });

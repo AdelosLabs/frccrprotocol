@@ -192,7 +192,7 @@ fn walk(g: View, k: &Kind, vault: &[u8; 32], bound: Option<u64>, out: &mut u64, 
         Kind::Tip { lamports } => *out = out.saturating_add(*lamports),
         Kind::Invoke { .. } => match bound { Some(b) => *out = out.saturating_add(b), None => *never = true },
         Kind::SessionGrant { cap, .. } | Kind::SessionGrantFalcon { cap, .. } | Kind::SessionGrantWots { cap, .. } => *out = out.saturating_add(*cap),
-        Kind::SessionRevoke | Kind::Noop | Kind::RevokeDevice { .. } => {}
+        Kind::SessionRevoke | Kind::Noop | Kind::RevokeDevice { .. } | Kind::Veto => {}
         Kind::SetPolicy { cap, window, hold, d0, allow, off } => if !tightens(g, *cap, *window, *hold, *d0, allow, *off) { *never = true },
         Kind::Rotate { .. } | Kind::SetGuardians { .. } | Kind::SetDuress { .. } | Kind::SetHeir { .. } | Kind::AddDevice { .. } => *never = true,
         Kind::Batch(items) => for it in items { walk(g, it, vault, bound, out, never) },
@@ -287,6 +287,7 @@ pub fn apply(d: &mut [u8], kind: &Kind) {
             put_u64(d, O_GUARD_DEPOSIT, *deposit);
         }
         Kind::SetDuress { tip } => { d[O_DURESS..O_DURESS + N].copy_from_slice(tip); put_u32(d, O_DURESS + N, 0); }
+        Kind::Veto => { clear_held(d); put_u64(d, O_HEIR_AT, 0); }
         Kind::SetHeir { to, tip, wait } => {
             d[O_HEIR_TO..O_HEIR_TO + 32].copy_from_slice(to);
             d[O_HEIR..O_HEIR + N].copy_from_slice(tip); put_u32(d, O_HEIR + N, 0);

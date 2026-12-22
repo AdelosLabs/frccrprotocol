@@ -114,10 +114,15 @@ async function main() {
     await a.main.run({ requestId: rid(), kind: { type: 'set_policy', cap: 10_000_000n, window: 5000n, hold: 60n } });
     const y = await fresh();
     const h = await runTau(a.main, transferKind(y, 20_000_000n));
-    const j0 = (await state(a.vault)).main.j;
+    const s0 = await state(a.vault);
+    // the old bare veto: the main key's current credential revealed with no commitment. Refused now: a withheld copy
+    // of it could be committed under a different action and revealed after the window closed.
+    { const T = F.project(s0, await slotNow(), F.TRACK_MAIN); const i = Number(T.cur.i), j = T.cur.j, c = a.main.ctx(T.epoch, i, j), sc = F.secret(a.main.key, c);
+      const bare = await send(rpc, payer, [F.ixVeto(a.vault, F.TRACK_MAIN, i, j, sc, F.head(c, sc), a.main.tree(T.epoch, i).path(j))]);
+      check('G2d a bare veto by the main key is refused, and reveals nothing usable', errCode(bare) === E.WrongTrack && (await state(a.vault)).guard.held !== null, String(errCode(bare))); }
     const v = await a.main.veto();
     const s = await state(a.vault);
-    check('G2a the main key vetoes the held action and retires its attempt', v.ok && s.guard.held === null && s.main.j === j0 + 1 && !s.guard.locked, v.err?.slice(0, 120));
+    check('G2a the main key vetoes the held action with a committed Veto action', v.ok && s.guard.held === null && s.main.i === s0.main.i + 1n && !s.guard.locked, v.err?.slice(0, 120));
     await untilSlot((await slotNow()) + 61);
     const x = await send(rpc, payer, [F.ixExecuteHeld(a.vault, h.tau, a.main.remaining(h.req.kind))]);
     check('G2b a vetoed action never executes', errCode(x) === E.NotHeld && (await balance(y)) === 0n);
@@ -140,6 +145,20 @@ async function main() {
     await untilSlot(s.guard.held.mature);
     const x = await send(rpc, payer, [F.ixExecuteHeld(a.vault, h.tau, a.main.remaining(h.req.kind))]);
     check('G3c and a held action cannot mature while locked', errCode(x) === E.Locked && (await balance(y)) === 0n);
+  }
+
+  // G3d: once a recovery claim has landed, no bare recovery reveal follows it, so the attempt it leaves current for
+  // the rotation was never exposed (veto first, then claim)
+  if (want('G3')) {
+    const a = await newAccount(payer);
+    const L = await state(a.vault);
+    const T = F.project(L, await slotNow(), F.TRACK_RECOVERY), i = Number(T.cur.i), j = T.cur.j;
+    const c = a.rec.ctx(T.epoch, i, j), sc = F.secret(a.rec.key, c);
+    const cl = await send(rpc, payer, [F.ixRecoveryClaim(a.vault, i, j, sc, F.head(c, sc), a.rec.tree(T.epoch, i).path(j))]);
+    const v = await a.rec.veto();
+    const s = await state(a.vault);
+    check('G3d after a claim lands, a recovery veto is refused and the next attempt stays unexposed',
+      cl.ok && s.claimAt !== 0n && !v.ok && /6025/.test(String(v.err)) && s.rec.j === j + 1, `${cl.ok} ${String(v.err).slice(0, 80)} rec.j ${s.rec.j}`);
   }
 
   // G4 + G5: guardians veto for a deposit; the duress code vetoes and locks

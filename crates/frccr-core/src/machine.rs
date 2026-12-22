@@ -51,6 +51,17 @@ pub fn die(mode: u8, recovery_track: bool, j: u32, attempts: u64) -> (u32, u8, b
     (j2, if recovery_track { MODE_FROZEN } else { MODE_RECOVERY }, true)
 }
 
+/// The recovery track's attempt counter as the account enters recovery mode because the main track ran out. A bare
+/// reveal of a recovery credential (a claim, or a recovery-key veto) may have been withheld rather than landed, and its
+/// secret is then known to whoever withheld it. In main mode that is harmless: the recovery track cannot commit. In
+/// recovery mode it could commit under that secret, so the attempt that was current in main mode is skipped, unless
+/// it cannot have been exposed: a bare reveal always leaves an attempt to spare, and while a claim is pending no bare
+/// recovery reveal is accepted (the landed claim already retired its own attempt). `recovery_finish` therefore needs
+/// no skip: it always follows a landed claim.
+pub fn enter_recovery(rec_j: u32, attempts: u64, claim_pending: bool) -> u32 {
+    if !claim_pending && (rec_j as u64).saturating_add(1) < attempts { rec_j + 1 } else { rec_j }
+}
+
 /// May the recovery key open a claim? It burns recovery attempt `rec_j` and must leave one to spare.
 pub fn may_claim(mode: u8, claim_at: u64, rec_j: u32, attempts: u64) -> Result<(), Refusal> {
     if mode != MODE_MAIN { return Err(Refusal::WrongMode); }
@@ -90,6 +101,11 @@ mod tests {
         assert_eq!(die(MODE_MAIN, false, 0, 4), (1, MODE_MAIN, false));
         assert_eq!(die(MODE_MAIN, false, 3, 4), (4, MODE_RECOVERY, true));
         assert_eq!(die(MODE_RECOVERY, true, 3, 4), (4, MODE_FROZEN, true));
+        // a possibly exposed recovery attempt is skipped; the last attempt was never bare-revealed, so it stays
+        assert_eq!(enter_recovery(0, 4, false), 1);
+        assert_eq!(enter_recovery(2, 4, false), 3);
+        assert_eq!(enter_recovery(3, 4, false), 3);
+        assert_eq!(enter_recovery(1, 4, true), 1); // a landed claim retired its attempt; nothing bare came after
     }
 
     #[test]

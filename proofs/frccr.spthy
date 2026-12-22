@@ -30,8 +30,20 @@ begin
   * Ledger guards that the program enforces are restrictions: an attempt opens and closes once, commitments land
     only before the close, and the first valid reveal executes and the attempt dies.
 
+  Vetoes. A main-authority key vetoes with an action like any other (Kind::Veto), so OwnerCommit covers it: the
+  adversary may request a veto, and no_forgery says nothing executes that was not requested. The weakened design
+  BARE_VETO is the key veto before 21 December 2026: the credential revealed directly, with no commitment and no wait
+  for a close, retiring the attempt only if it lands. The adversary withholds it, commits its own action under the
+  secret and reveals after the close, so BARE_VETO must be attacked.
+
+  The recovery track. The recovery key has its own key and attempts. While the account is in main mode its current
+  attempt can be revealed bare (a recovery claim, or the recovery key's veto) but it cannot commit; in recovery mode it
+  commits and reveals like the main track. The program never lets one attempt be both: entering recovery mode skips the
+  attempt that was current in main mode (machine::enter_recovery). Here that is the shared Once tag of RecMainAttempt
+  and RecModeAttempt. The weakened design NO_SKIP drops it and must be attacked.
+
   Not covered here: completeness and the cost of freezing (Section 6 of the paper, checked by the exhaustive
-  checker), the recovery track, deposits, batches and session keys.
+  checker), the recovery delay and claim timer, deposits, batches and session keys.
 
   Run: scripts/prove.sh   (base theory must be all verified, each variant must falsify no_forgery)
 */
@@ -42,14 +54,14 @@ functions: F/2, H1/2
 /* ---------------- accounts ---------------- */
 
 rule Register:
-    [ Fr(~k), Fr(~a) ]
+    [ Fr(~k), Fr(~kr), Fr(~a) ]
   --[ Registered(~a, ~k) ]->
-    [ !Key(~a, ~k), Out(~a) ]
+    [ !Key(~a, ~k), !RecKey(~a, ~kr), Out(~a) ]
 
 rule Corrupt:
-    [ !Key(a, k) ]
+    [ !Key(a, k), !RecKey(a, kr) ]
   --[ Corrupt(a) ]->
-    [ Out(k) ]
+    [ Out(<k, kr>) ]
 
 /* ---------------- the ledger ---------------- */
 
@@ -102,6 +114,39 @@ rule RevealAnyAttempt:
     [ ]
 #endif
 
+// The recovery track. An attempt index is current in main mode (where only a bare reveal is possible) or in recovery
+// mode (where it opens, commits and reveals), never both: entering recovery skips the attempt current in main mode.
+rule RecMainAttempt:
+    [ !RecKey(a, kr), In(i) ]
+  --[ Once(<'recslot', a, i>) ]->
+    [ !RecMain(a, i) ]
+#ifdef NO_SKIP
+// Broken: recovery mode keeps the attempt that was current in main mode.
+rule RecModeAttempt:
+    [ !RecKey(a, kr), In(i) ]
+  --[ Once(<'recmode', a, i>) ]->
+    [ !RecOpenable(a, i) ]
+#endif
+#ifdef not NO_SKIP
+rule RecModeAttempt:
+    [ !RecKey(a, kr), In(i) ]
+  --[ Once(<'recslot', a, i>) ]->
+    [ !RecOpenable(a, i) ]
+#endif
+
+rule RecOpen:
+    [ !RecOpenable(a, i) ]
+  --[ Once(<'open', a, <'rec', i>>) ]->
+    [ !Opened(a, <'rec', i>) ]
+
+// A recovery attempt executes only as a recovery-mode attempt (the ledger accepts recovery commitments and reveals
+// only in recovery mode), however its window was opened.
+rule RecReveal:
+    [ !RecOpenable(a, i), !ClosedFinal(a, <'rec', i>), !RecKey(a, kr), !Com(a, <'rec', i>, H1(F(kr, i), <a, rid, act>)),
+      In(<F(kr, i), rid, act>) ]
+  --[ Once(<'accept', a, <'rec', i>>), Once(<'rid', a, rid>), Accept(a, <'rec', i>, rid, act) ]->
+    [ ]
+
 #ifdef LATE_COMMIT
 // Broken: commitments are still accepted after the close.
 rule LateCommit:
@@ -148,6 +193,37 @@ rule SeeClaimedClose:
   -->
     [ !SeenClose(a, i) ]
 #endif
+
+#ifdef BARE_VETO
+// Broken (the key veto before 21 December 2026): the owner reveals an attempt's credential directly, with no
+// commitment and no wait for a close; if the veto lands the attempt is retired. The adversary decides whether it lands.
+rule OwnerBareVeto:
+    [ !Key(a, k), In(i) ]
+  --[ BareVeto(a, i) ]->
+    [ Out(<'veto', i, F(k, i)>) ]
+
+rule VetoLands:
+    [ !Key(a, k), In(<'veto', i, F(k, i)>) ]
+  --[ Once(<'accept', a, i>), Vetoed(a, i) ]->
+    [ ]
+#endif
+
+// The recovery key in main mode: a recovery claim, or its veto, reveals the current attempt's credential directly.
+rule OwnerRecBare:
+    [ !RecKey(a, kr), !RecMain(a, i) ]
+  --[ RecBare(a, i) ]->
+    [ Out(<'recbare', F(kr, i)>) ]
+
+// The recovery key in recovery mode acts like the main key: commit, then reveal once the close is final.
+rule OwnerRecCommit:
+    [ !RecKey(a, kr), !RecOpenable(a, i), In(<rid, act>) ]
+  --[ Request(a, rid, act), Committing(a, <'rec', i>, rid) ]->
+    [ PendingRec(a, i, rid, act), Out(H1(F(kr, i), <a, rid, act>)) ]
+
+rule OwnerRecReveal:
+    [ PendingRec(a, i, rid, act), !RecKey(a, kr), !SeenClose(a, <'rec', i>) ]
+  --[ OwnerRevealed(a, <'rec', i>) ]->
+    [ Out(<F(kr, i), rid, act>) ]
 
 rule OwnerReveal:
     [ Pending(a, i, rid, act), !Key(a, k), !SeenClose(a, i) ]

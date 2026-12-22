@@ -283,6 +283,11 @@ impl<'a> Vault<'a> {
         let (j, mode, clear) = m::die(self.mode(), t == fr::TRACK_RECOVERY, u32_at(self.d, o), a);
         put_u32(self.d, o, j);
         self.d[O_MODE] = mode;
+        if clear && mode == MODE_RECOVERY { // the main track just ran out
+            let r = O_REC + 8;
+            let rj = m::enter_recovery(u32_at(self.d, r), a, self.claim_at() != 0);
+            put_u32(self.d, r, rj);
+        }
         if clear { put_u64(self.d, O_CLAIM, 0); }
     }
 
@@ -785,7 +790,7 @@ fn execute_held(accounts: &[AccountView], r: &mut Rd) -> ProgramResult {
     execute(vault, &label, bump, kind, rem)
 }
 
-/// As `programs/frccr` `veto`: a bare reveal of a key's current credential, with one fixed effect.
+/// As `programs/frccr` `veto`: the recovery key's bare veto (main and device keys reveal `Kind::Veto` instead).
 fn veto(accounts: &[AccountView], r: &mut Rd) -> ProgramResult {
     let [vault, ..] = accounts else { return Err(E::AccountNotEnoughKeys.into()) };
     let track = r.u8()?;
@@ -804,6 +809,8 @@ fn veto(accounts: &[AccountView], r: &mut Rd) -> ProgramResult {
     let mut v = Vault { d: &mut d };
     v.advance(s);
     require!(v.mode() == MODE_MAIN, E::WrongTrack);
+    require!(track == fr::TRACK_RECOVERY, E::WrongTrack); // main and device keys veto with Kind::Veto
+    require!(v.claim_at() == 0, E::ClaimPending); // veto first, then claim: nothing bare follows a landed claim
     let (ti, tj, root) = v.get_track(track).ok_or(E::WrongTrack)?;
     require!(ti == i && tj == j, E::NotCurrent);
     require!((j as u64).saturating_add(1) < v.attempts(), E::NoAttemptToSpare);
@@ -813,8 +820,7 @@ fn veto(accounts: &[AccountView], r: &mut Rd) -> ProgramResult {
     require!(v.proved_root(&cx, &head, path).is_some_and(|x| x == root), E::BadCredential);
     v.set_track(track, i, j + 1, &root);
     if v.open_at() != NONE && v.open_track() == track { put_u64(v.d, O_OPEN, NONE); v.d[O_CLEN] = 0; }
-    let who = if track == fr::TRACK_RECOVERY { guard::Vetoer::Recovery } else { guard::Vetoer::Everyday };
-    guard::veto(v.gm(), who, None).map_err(gerr)?;
+    guard::veto(v.gm(), guard::Vetoer::Recovery, None).map_err(gerr)?;
     emit(&[&DISC_VETOED, &v.label(), &[track], &s.to_le_bytes()]);
     Ok(())
 }

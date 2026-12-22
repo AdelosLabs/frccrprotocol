@@ -346,6 +346,10 @@ pub enum Kind {
     SessionGrant { key: [u8; 32], expires_slot: u64, cap: u64 },
     /// Revoke the current session key.
     SessionRevoke,
+    /// Cancel the held action and any pending heir claim (docs/GUARD.md). A veto by a main-authority key is an action like
+    /// any other, committed and revealed under the finality rule, so it never exposes a credential that a withheld copy
+    /// could reuse for a different action.
+    Veto,
     /// Grant a Falcon-512 (FN-DSA) session key, named by `falcon_key_hash` of its prepared key, a lamport budget.
     /// Unlike an ed25519 session key it cannot be recovered with Shor's algorithm, so the fast path rests on a lattice
     /// assumption while the root, rotation and revocation stay hash-only.
@@ -450,6 +454,7 @@ pub fn encode_kind(k: &Kind, b: &mut Vec<u8>) {
             b.push(6); b.extend_from_slice(key); b.extend_from_slice(&expires_slot.to_le_bytes()); b.extend_from_slice(&cap.to_le_bytes());
         }
         Kind::SessionRevoke => b.push(7),
+        Kind::Veto => b.push(18),
         Kind::SessionGrantFalcon { pk_hash, expires_slot, cap } => {
             b.push(8); b.extend_from_slice(pk_hash); b.extend_from_slice(&expires_slot.to_le_bytes()); b.extend_from_slice(&cap.to_le_bytes());
         }
@@ -505,6 +510,7 @@ fn decode_kind(r: &mut R, top: bool) -> Result<Kind, DecodeError> {
         5 => Kind::Tip { lamports: u64r(r)? },
         6 => Kind::SessionGrant { key: r.arr32()?, expires_slot: u64r(r)?, cap: u64r(r)? },
         7 => Kind::SessionRevoke,
+        18 => Kind::Veto,
         8 => Kind::SessionGrantFalcon { pk_hash: r.arr32()?, expires_slot: u64r(r)?, cap: u64r(r)? },
         9 if top => match decode_kind(r, true)? {
             // one wrapping order only: Bound { inner: Solo(..) }, never Solo(Bound { .. })
@@ -682,7 +688,7 @@ mod tests {
         let mut t = e.clone(); t.push(0);
         assert_eq!(Action::decode(&t), Err(DecodeError::Trailing));
         assert_eq!(Action::decode(&e[..e.len() - 1]), Err(DecodeError::Short));
-        let mut k = e.clone(); k[TAG_ACTION.len() + 96 + 4 + 1 + 8 + 16 + N] = 18; // the first unassigned tag
+        let mut k = e.clone(); k[TAG_ACTION.len() + 96 + 4 + 1 + 8 + 16 + N] = 19; // the first unassigned tag
         assert_eq!(Action::decode(&k), Err(DecodeError::Kind));
     }
 
@@ -729,7 +735,7 @@ mod tests {
         let kinds = vec![
             Kind::Batch(vec![Kind::Transfer { to: [1; 32], lamports: 5 }, Kind::Tip { lamports: 7 },
                              Kind::SessionGrant { key: [2; 32], expires_slot: 99, cap: 1000 }, Kind::SessionRevoke]),
-            Kind::Tip { lamports: 1 }, Kind::SessionRevoke,
+            Kind::Tip { lamports: 1 }, Kind::SessionRevoke, Kind::Veto,
             Kind::SessionGrantFalcon { pk_hash: [3; 32], expires_slot: 7, cap: 5 },
         ];
         for k in kinds {

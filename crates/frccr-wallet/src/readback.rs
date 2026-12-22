@@ -209,6 +209,7 @@ impl R<'_> {
             Kind::SessionGrantFalcon { pk_hash, expires_slot, cap } => self.session(*cap, *expires_slot, ("a Falcon key", "una clave Falcon"), pk_hash),
             Kind::SessionGrantWots { root, expires_slot, cap } => self.session(*cap, *expires_slot, ("one-time hash keys", "claves hash de un solo uso"), root),
             Kind::SessionRevoke => self.t("Stop quick payments.", "Detener los pagos rápidos.").into(),
+            Kind::Veto => self.t("Stop the payment that is waiting, and any claim by your heir.", "Detener el pago en espera y cualquier reclamo de tu heredero.").into(),
             Kind::Solo(inner) => format!("{} {}", self.kind(inner), self.t("This must be the only thing in its transaction.", "Debe ser lo único en su transacción.")),
             Kind::Bound { expect, inner } => {
                 let conds: Vec<String> = expect.iter().map(|e| self.expect(e)).collect();
