@@ -47,6 +47,10 @@ pub const SCHEME_WOTS: u8 = 2;
 /// The guard region's length (`frccr_core::guard::LEN`), written out for the IDL.
 pub const GUARD_LEN: usize = 765;
 const _: () = assert!(GUARD_LEN == guard::LEN);
+/// Where the guard starts in the account: the same offset `programs/frccr-fast` uses (`O_GUARD`), the wallet's
+/// `alarms::GUARD_AT` and the client's `GUARD_AT`, so a vault migrated by either build reads the same.
+pub const GUARD_AT: usize = 1200;
+const _: () = assert!(Vault::SPACE == GUARD_AT + GUARD_LEN); // 1965, as programs/frccr-fast SPACE
 /// How long a recovery claim waits before it can finish: about 7 days of 400 ms slots. Long enough for the holder of the
 /// everyday key to notice and cancel (any main-track action does), short enough that a lost key is not a lost account.
 pub const RECOVERY_DELAY_SLOTS: u64 = 1_512_000;
@@ -951,5 +955,23 @@ mod cluster_tag_tests {
         let short = if cfg!(feature = "mainnet") { RECOVERY_DELAY_SLOTS } else { LOCALNET_RECOVERY_DELAY_SLOTS };
         assert_eq!(recovery_delay(&p(LOCALNET_CLUSTER)), short);
         assert_eq!(recovery_delay(&p(MAINNET_CLUSTER)), RECOVERY_DELAY_SLOTS);
+    }
+
+    /// The serialized account, not just the hand-written SPACE: the guard's bytes land at GUARD_AT and the account is
+    /// exactly SPACE long, as in programs/frccr-fast.
+    #[test]
+    fn guard_sits_where_the_fast_build_reads_it() {
+        use anchor_lang::{AccountDeserialize, AccountSerialize};
+        let mut raw = vec![0u8; Vault::SPACE];
+        raw[..8].copy_from_slice(Vault::DISCRIMINATOR);
+        let mut v = Vault::try_deserialize(&mut &raw[..]).unwrap();
+        for (k, b) in v.guard.iter_mut().enumerate() { *b = (k % 251) as u8 + 1; }
+        let mut out = Vec::new();
+        v.try_serialize(&mut out).unwrap();
+        assert_eq!(out.len(), Vault::SPACE);
+        assert_eq!(out.len(), 1965);
+        assert_eq!(&out[GUARD_AT..GUARD_AT + GUARD_LEN], &v.guard[..]);
+        assert_eq!(&out[..8], Vault::DISCRIMINATOR);
+        assert!(out[8..GUARD_AT].iter().all(|b| *b == 0), "nothing but the guard was set");
     }
 }
