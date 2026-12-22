@@ -199,9 +199,11 @@ The cost is that swaps and token sends wait out the hold while a policy is on. A
 its everyday key signs, calls included.
 
 **Until 22 December 2026** a call bound on the account's lamports executed inside the policy, and so could move the
-account's tokens or change an authority it holds without waiting. Programs deployed before then (the devnet and
-edgenet deployments until they are upgraded) still behave that way: on them, do not keep tokens or outside authorities
-in a guarded account you rely on to bound an everyday-key compromise.
+account's tokens or change an authority it holds without waiting. Both deployments were upgraded the same day to the
+verifiable build of commit d8d12a9 (executable hash 8d3e1a10e3f971ca...): devnet through the upgrader record, edgenet
+in transaction pxGB55geBF2R9rejaHKurMteThReXeMEEFRXy62HCwWSoCYewbKurq8s2SG1Ny93LxZ5irTwYtgKHm1m9GYuNtM. A program
+built from an earlier commit still behaves the old way: on one, do not keep tokens or outside authorities in a guarded
+account you rely on to bound an everyday-key compromise.
 
 **The precise version (planned).** Holding every call is sound but blunt. The finer rule lets a call run inside the
 policy when it leaves alone everything the account controls: the program snapshots every token account the call is
