@@ -1,0 +1,15 @@
+ok   register and enroll in one transaction
+ok   entry binds GHiLA4.. to 7JgBPv.. at slot 70
+ok   a second account registered
+ok   a second enrollment for the same address is refused (AlreadyEnrolled)
+ok   an enrollment the address did not sign is refused (NotSigner)
+ok   a label that is not the vault's is refused (LabelMismatch)
+ok   an account that is not an FR-CCR vault is refused (NotAVault)
+ok   a stranger sends the rent of an empty account to the entry address of a wallet that has not enrolled
+ok   the wallet still enrolls after a stranger sent the rent of an empty account
+ok   a stranger sends more than the entry's rent to the entry address of a wallet that has not enrolled
+ok   the wallet still enrolls after a stranger sent more than the entry's rent
+ok   an account for the zero-rent case
+ok   an enrollment with zero rent is refused (BadData), not a silent no-op
+ok   an address enrolls an account with keys not derived from its seed
+enrollment alone: 7071 compute units, one transaction, 112 byte entry
