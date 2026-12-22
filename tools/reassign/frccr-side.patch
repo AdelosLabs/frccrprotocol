@@ -1,0 +1,101 @@
+diff --git a/client/wallet.mjs b/client/wallet.mjs
+index 0000886..3e27e96 100644
+--- a/client/wallet.mjs
++++ b/client/wallet.mjs
+@@ -206,7 +206,9 @@ export class Wallet {
+     if (kind.type === 'tip') return [{ address: kind.toAddress ?? this.payer.address, role: AccountRole.WRITABLE }];
+     if (kind.type === 'transfer') return [{ address: kind.toAddress, role: AccountRole.WRITABLE }];
+     if (kind.type === 'invoke') return [{ address: kind.programAddress, role: AccountRole.READONLY },
+-      ...kind.metas.map((m) => ({ address: m.address, role: m.isWritable ? AccountRole.WRITABLE : AccountRole.READONLY }))];
++      ...kind.metas.map((m) => ({ address: m.address, role: m.isWritable ? AccountRole.WRITABLE : AccountRole.READONLY })),
++      // accounts the program reads after the call's own (an enrollment entry): not committed, the program checks them
++      ...(kind.after ?? [])];
+     return [];
+   }
+ 
+diff --git a/programs/frccr/Cargo.toml b/programs/frccr/Cargo.toml
+index 784af04..55c2c27 100644
+--- a/programs/frccr/Cargo.toml
++++ b/programs/frccr/Cargo.toml
+@@ -16,6 +16,9 @@ name = "frccr"
+ default = []
+ # the mainnet build: registers mainnet-tagged accounts only and never applies the local test wait
+ mainnet = []
++# PROTOTYPE, local validator only: sign as an enrolled ed25519 address under a validator patched with the
++# reassignment rule (docs/REASSIGNMENT.md). Never in the devnet or mainnet build.
++reassign-prototype = []
+ cpi = ["no-entrypoint"]
+ no-entrypoint = []
+ no-idl = []
+diff --git a/programs/frccr/src/lib.rs b/programs/frccr/src/lib.rs
+index 31f7f60..60ed074 100644
+--- a/programs/frccr/src/lib.rs
++++ b/programs/frccr/src/lib.rs
+@@ -456,6 +456,21 @@ fn gerr(e: guard::GuardError) -> Error {
+     }
+ }
+ 
++/// PROTOTYPE, local validator only (docs/REASSIGNMENT.md): signing as an enrolled ed25519 address.
++#[cfg(feature = "reassign-prototype")]
++mod reassign {
++    use super::*;
++    pub const ENROLL: Pubkey = anchor_lang::pubkey!("7NhXhuVfq7ooSXV5MEauByyuex32NLQesgNixv6gV9TV");
++    pub const SEED: &[u8] = b"ed25519-reassigned";
++    /// The registry entry for `a` names `vault`: the only FR-CCR account that may sign as `a`.
++    pub fn names(entry: &AccountInfo, a: &[u8; 32], vault: &Pubkey) -> bool {
++        let (pda, _) = Pubkey::find_program_address(&[b"enroll", a], &ENROLL);
++        if *entry.key != pda || *entry.owner != ENROLL { return false; }
++        let Ok(d) = entry.try_borrow_data() else { return false };
++        d.len() == 112 && &d[..8] == b"FRCCRENR" && d[8..40] == a[..] && d[72..104] == vault.to_bytes()[..]
++    }
++}
++
+ const TOKEN_PROGRAM: Pubkey = anchor_lang::pubkey!("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
+ const TOKEN_2022_PROGRAM: Pubkey = anchor_lang::pubkey!("TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb");
+ 
+@@ -509,10 +524,21 @@ fn execute<'info>(vault_info: &AccountInfo<'info>, vault_key: &Pubkey, label: &[
+                 let sl = &rem[off..off + n];
+                 require!(sl[0].key.to_bytes() == program && sl[0].executable, E::AccountsMismatch);
+                 let mut ams = Vec::with_capacity(metas.len());
++                #[cfg(feature = "reassign-prototype")]
++                let mut reassigned: Vec<[u8; 32]> = Vec::new();
+                 for (q, m) in metas.iter().enumerate() {
+                     require!(sl[q + 1].key.to_bytes() == m.pubkey, E::AccountsMismatch);
+                     // the account's PDA is the only signer FR-CCR provides
++                    #[cfg(not(feature = "reassign-prototype"))]
+                     require!(!m.is_signer || m.pubkey == vault_key.to_bytes(), E::AccountsMismatch);
++                    // prototype: or an ed25519 address whose enrollment entry names this account; the entry follows
++                    // this invoke's accounts, and the patched validator checks the entry's slot against its cutoff
++                    #[cfg(feature = "reassign-prototype")]
++                    if m.is_signer && m.pubkey != vault_key.to_bytes() {
++                        let entry = rem.get(off + n + reassigned.len()).ok_or(error!(E::AccountsMismatch))?;
++                        require!(reassign::names(entry, &m.pubkey, vault_key), E::AccountsMismatch);
++                        reassigned.push(m.pubkey);
++                    }
+                     let pk = Pubkey::new_from_array(m.pubkey);
+                     ams.push(if m.is_writable { AccountMeta::new(pk, m.is_signer) } else { AccountMeta::new_readonly(pk, m.is_signer) });
+                 }
+@@ -520,8 +546,21 @@ fn execute<'info>(vault_info: &AccountInfo<'info>, vault_key: &Pubkey, label: &[
+                 let mut infos: Vec<AccountInfo<'info>> = sl[1..].to_vec();
+                 infos.push(sl[0].clone());
+                 infos.push(vault_info.clone());
+-                invoke_signed(&ix, &infos, &[&[SEED, label, &[bump]]])?;
+-                off += n;
++                #[cfg(not(feature = "reassign-prototype"))]
++                {
++                    invoke_signed(&ix, &infos, &[&[SEED, label, &[bump]]])?;
++                    off += n;
++                }
++                #[cfg(feature = "reassign-prototype")]
++                {
++                    let b = [bump];
++                    let own: [&[u8]; 3] = [SEED, label, &b];
++                    let extra: Vec<[&[u8]; 2]> = reassigned.iter().map(|a| [reassign::SEED, &a[..]]).collect();
++                    let mut signers: Vec<&[&[u8]]> = vec![&own[..]];
++                    for e in &extra { signers.push(&e[..]); }
++                    invoke_signed(&ix, &infos, &signers)?;
++                    off += n + reassigned.len();
++                }
+             }
+             // state changes only, applied before the run (`Vault::effects`)
+             fr::Kind::Rotate { .. } | fr::Kind::Noop | fr::Kind::SessionGrant { .. } | fr::Kind::SessionGrantFalcon { .. }

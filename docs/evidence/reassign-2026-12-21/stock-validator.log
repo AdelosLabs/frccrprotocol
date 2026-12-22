@@ -1,0 +1,6 @@
+PASS old wallet 7vjaauYazy18a594yeZ8Hq2hKbGWAx72UdxFDLMD3H8 enrolled to FR-CCR account DtDpFsGngHQ3X7bkBjLWZw2UMSAKMfhiy8S6iAchTpk1 at slot 70
+PASS unpatched validator: the reveal cannot sign as the old address, nothing moves (fails closed)
+steps: committed > waiting > committed > waiting | commit errors: 0 | reveal error: {"InstructionError":[0,"PrivilegeEscalation"]}
+PASS the reveal was sent and refused (not merely never sent)
+  log: Program data: di5n/WV2BoDEv751KcL4uvR3jnVThAESRUO87wCJstCg35UZWotPJAAAAAAAAAAAAAAAAAABAAAA3Inw6ZX1mXFVvBvNMSGMVieDDeEaP0xto0S/Kx3uu5Ui9eclrtP5FpSpCRWJeyT5 | Program log: frccr: executed cell 0 attempt 1 track 0 | 7vjaauYazy18a594yeZ8Hq2hKbGWAx72UdxFDLMD3H8's signer privilege escalated | Program 678bTbvbirVyS7wgcpARR2jkMN4B2bjoBPujw6MoVgLe failed: Cross-program invocation with unauthorized signer or writable account
+all passed

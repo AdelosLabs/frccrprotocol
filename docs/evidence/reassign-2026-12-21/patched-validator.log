@@ -1,0 +1,11 @@
+PASS old wallet 8vZnDKh5RGCAqMfxpJAnBb7NTyGCyRPsnxPM42oRCEmS enrolled to FR-CCR account Gw8XKTnd19U23r7HhJAZWUC5TEgmKvAA1DfwXjeMox2j at slot 75, before the cutoff 450
+cutoff 450 passed (slot 451): the old key signs nothing from here on
+PASS a second wallet enrolls after the cutoff (the registry accepts it; the rule must ignore it)
+PASS the old address paid 1.5 SOL (5.0000 -> 3.5000), recipient holds 1.5000
+PASS that transaction 396To1VdW4VAWB5CAPYHo9kYGJnfEw734GyanKWiH7WtnkWPUR1vmUgHcpFjKYf7iCvwjLhGumk8HNb3fMQxNMvd carries one signature, the fee payer's; none from the old key
+PASS the runtime logged the reassignment: reassigned: 678bTbvbirVyS7wgcpARR2jkMN4B2bjoBPujw6MoVgLe signs as 8vZnDKh5RGCAqMfxpJAnBb7NTyGCyRPsnxPM42oRCEmS (entry slot 75 < cutoff 450)
+PASS an entry made after the cutoff gives nothing: the runtime refuses to sign
+  {"InstructionError":[0,"MissingRequiredSignature"]}
+PASS another FR-CCR account cannot sign as the old address: the entry names V, not this one
+  {"InstructionError":[0,{"Custom":6014}]}
+all passed

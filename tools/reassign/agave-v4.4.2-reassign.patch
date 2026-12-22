@@ -1,0 +1,72 @@
+diff --git a/program-runtime/src/cpi.rs b/program-runtime/src/cpi.rs
+index 28e9de1..6759a12 100644
+--- a/program-runtime/src/cpi.rs
++++ b/program-runtime/src/cpi.rs
+@@ -646,6 +646,57 @@ pub fn translate_accounts_rust<'a>(
+     )?
+ }
+ 
++/// PROTOTYPE, not part of Solana: ed25519 reassignment, for FR-CCR's demo of the rule proposed on X (21 Dec 2026).
++/// Signer seeds `[b"ed25519-reassigned", A]` let the calling program sign as the ed25519 address `A` when the
++/// enrollment registry (program `ENROLL`) holds an entry for `A`, made before the cutoff slot, that names an account
++/// owned by the calling program. The entry and that account must be in the transaction. Off unless the validator runs
++/// with `FRCCR_REASSIGN_CUTOFF_SLOT` set. A PDA cannot be an existing ed25519 address (finding seeds that hash to it
++/// is a SHA-256 preimage), so the authority comes from a lookup, not from seeds.
++const ENROLL: Pubkey = Pubkey::from_str_const("7NhXhuVfq7ooSXV5MEauByyuex32NLQesgNixv6gV9TV");
++const REASSIGN_SEED: &[u8] = b"ed25519-reassigned";
++
++fn reassigned_signer(
++    program_id: &Pubkey,
++    seeds: &[&[u8]],
++    invoke_context: &InvokeContext,
++) -> Option<Result<Pubkey, Error>> {
++    use solana_account::ReadableAccount;
++    if seeds.len() != 2 || seeds[0] != REASSIGN_SEED || seeds[1].len() != 32 {
++        return None;
++    }
++    let cutoff: u64 = std::env::var("FRCCR_REASSIGN_CUTOFF_SLOT").ok()?.parse().ok()?;
++    let refuse = || Box::new(InstructionError::MissingRequiredSignature) as Error;
++    let check = || -> Result<Pubkey, Error> {
++        let a = Pubkey::new_from_array(seeds[1].try_into().map_err(|_| refuse())?);
++        let (entry, _) = Pubkey::find_program_address(&[b"enroll", a.as_ref()], &ENROLL);
++        let tc = &invoke_context.transaction_context;
++        let (slot, vault) = {
++            let ie = tc.find_index_of_account(&entry).ok_or_else(refuse)?;
++            let e = tc.accounts().try_borrow(ie).map_err(|err| Box::new(err) as Error)?;
++            let d = e.data();
++            if *e.owner() != ENROLL || d.len() != 112 || &d[..8] != b"FRCCRENR" || d[8..40] != *a.as_ref() {
++                return Err(refuse());
++            }
++            let slot = u64::from_le_bytes(d[104..112].try_into().map_err(|_| refuse())?);
++            let vault = Pubkey::new_from_array(d[72..104].try_into().map_err(|_| refuse())?);
++            (slot, vault)
++        };
++        if slot >= cutoff {
++            ic_msg!(invoke_context, "reassignment refused: entry for {} made at slot {}, cutoff {}", a, slot, cutoff);
++            return Err(refuse());
++        }
++        let iv = tc.find_index_of_account(&vault).ok_or_else(refuse)?;
++        let v = tc.accounts().try_borrow(iv).map_err(|err| Box::new(err) as Error)?;
++        if v.owner() != program_id {
++            ic_msg!(invoke_context, "reassignment refused: {} does not own the account the entry names", program_id);
++            return Err(refuse());
++        }
++        ic_msg!(invoke_context, "reassigned: {} signs as {} (entry slot {} < cutoff {})", program_id, a, slot, cutoff);
++        Ok(a)
++    };
++    Some(check())
++}
++
+ pub fn translate_signers(
+     program_id: &Pubkey,
+     signers_seeds_addr: u64,
+@@ -682,6 +733,9 @@ pub fn translate_signers(
+                         translate_vm_slice(untranslated_seed, memory_mapping, check_aligned)
+                     })
+                     .collect::<Result<Vec<_>, Error>>()?;
++                if let Some(r) = reassigned_signer(program_id, &seeds_bytes, invoke_context) {
++                    return r;
++                }
+                 Pubkey::create_program_address(&seeds_bytes, program_id)
+                     .map_err(|err| Box::new(CpiError::BadSeeds(err)) as Error)
+             })
