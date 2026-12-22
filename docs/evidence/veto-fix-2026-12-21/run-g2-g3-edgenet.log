@@ -1,0 +1,10 @@
+payer funded; program 678bTbvbirVyS7wgcpARR2jkMN4B2bjoBPujw6MoVgLe
+PASS  G2d a bare veto by the main key is refused, and reveals nothing usable  (6002)
+PASS  G2a the main key vetoes the held action with a committed Veto action
+PASS  G2b a vetoed action never executes
+PASS  G2c the owner carries on after a veto
+PASS  G3a the recovery key vetoes and locks
+PASS  G3b while locked even a small transfer is held
+PASS  G3c and a held action cannot mature while locked
+PASS  G3d after a claim lands, a recovery veto is refused and the next attempt stays unexposed  (true {"InstructionError":[0,{"Custom":6025}]} rec.j 1)
+8/8 passed
