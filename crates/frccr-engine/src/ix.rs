@@ -120,8 +120,10 @@ pub fn recovery_claim(program: &Pubkey, vault: &Pubkey, i: u64, j: u32, s: &Dige
     Ok(Ix { program: *program, accounts: vec![Meta::w(*vault)], data })
 }
 
-/// Veto (programs/frccr `veto`): a bare reveal of `track`'s credential for attempt (i, j). It cancels the held action
-/// and any heir claim; from the recovery track it also locks the account until the recovery key sets new keys.
+/// Veto (programs/frccr `veto`) with the recovery key: a bare reveal of the recovery track's credential for attempt
+/// (i, j). It cancels the held action and any heir claim and locks the account until the recovery key sets new keys.
+/// The program refuses it from any other track, and while a claim is pending; main and device keys veto with
+/// `Kind::Veto`, a committed action.
 pub fn veto(program: &Pubkey, vault: &Pubkey, track: u8, i: u64, j: u32, s: &Digest, hd: &Digest, path: &[Digest]) -> Result<Ix, String> {
     let n_path = u32::try_from(path.len()).map_err(|_| "path too long")?;
     let mut data = disc("veto").to_vec();

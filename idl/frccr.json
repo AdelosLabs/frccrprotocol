@@ -802,11 +802,14 @@
     {
       "name": "veto",
       "docs": [
-        "Veto with a key: a bare reveal of the current attempt's credential on the main track, a device track or the",
-        "recovery track, with one fixed effect, like the recovery claim, so a copy taken from the mempool can only veto",
-        "again. The attempt is retired (its window, if open, is closed and its deposits stay), so the credential is never",
-        "current again. Any veto cancels the held action and any heir claim; the recovery key's also locks the account",
-        "until the recovery track rotates. The last attempt of a cell is kept for a reveal."
+        "Veto with the recovery key: a bare reveal of the recovery track's current credential, with one fixed effect",
+        "(cancel the held action and any heir claim, and lock the account until the recovery track rotates). The attempt",
+        "is retired when this lands. A copy that is withheld instead exposes a recovery credential, which is harmless in",
+        "main mode because the recovery track cannot commit there, and every way into recovery mode skips the attempt",
+        "that was current (`machine::enter_recovery`). Refused while a claim is pending, so the attempt a finished claim",
+        "leaves current was never exposed. The last attempt of a cell is kept for a reveal.",
+        "A main or device key never vetoes this way: a bare reveal of its credential could be withheld and reused under",
+        "a commitment for a different action. It reveals `Kind::Veto`, an action like any other."
       ],
       "discriminator": [
         190,

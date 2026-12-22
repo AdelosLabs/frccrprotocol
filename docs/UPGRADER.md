@@ -65,13 +65,17 @@ code for good.
 
 Done on devnet 13 December 2026: FR-CCR is held by the record `BgAQeWdpPqHhDRrMBu9QE3UzEjXj2KePpVjwFtyATe6` (owner `frccr-self`), the upgrader by `frccr-self`.
 
+21 December 2026: the upgrader was upgraded by `frccr-self` with one commit and reveal to `7ecfe236...`, which
+adds the fix for lamports a stranger sends to a record address before it exists (it was `e07bc1c6...`).
+
 21 December 2026: the IDL was published on devnet with program-metadata (seed `idl`, metadata account
 `FRRQQhmoRmSYCL3SNUPRPRGZSPk2XdZtMD7BKrqwzG6x`), so explorers decode FR-CCR's instructions. Writing it needs the
 program's upgrade authority, so for a few minutes the authority went out of the record and came back: `give` to the
 hub key, `program-metadata write idl`, `solana program set-upgrade-authority` to `frccr-self`, then `take`. The IDL
-read back from chain matches `idl/frccr.json` exactly. A later IDL change repeats the same four steps.
+read back from chain matches `idl/frccr.json` exactly. A later IDL change repeats the same four steps; they were repeated
+later on 21 December for the new veto description, and the read-back matched again.
 
-`bash scripts/upgrader-devnet.sh`, once. It builds both programs verifiably (the upgrader's hash is `e07bc1c6...`,
-the same on every build), deploys the upgrader from `target/verifiable/frccr_upgrader.so`, has `frccr-self` protect it,
+`bash scripts/upgrader-devnet.sh`, once. It builds both programs verifiably (the upgrader's hash is `7ecfe236...`
+since 21 December 2026, the same on every build), deploys the upgrader from `target/verifiable/frccr_upgrader.so`, has `frccr-self` protect it,
 and puts FR-CCR under it with `take`. Each step checks what is already done, so it can be rerun. After that, FR-CCR's
 own upgrades are `bash scripts/verified-build.sh --deploy`, and no ordinary key holds its authority at any point.

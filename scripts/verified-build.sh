@@ -47,8 +47,9 @@ if [ "${1:-}" = "--deploy" ]; then
   need=$(stat -c %s target/verifiable/frccr.so)
   have=$($B/solana program show "$ID" -u "$U" 2>&1 | mask | awk '/Data Length/ {print $3}')
   if [ -n "$have" ] && [ "$need" -gt "$have" ]; then
-    echo "extending the program by $((need - have + 4096)) bytes ($have -> $((need + 4096)))"
-    $B/solana program extend "$ID" $((need - have + 4096)) -u "$U" 2>&1 | mask | tail -1
+    more=$((need - have + 4096)); [ "$more" -ge 10240 ] || more=10240   # the loader refuses smaller extensions
+    echo "extending the program by $more bytes ($have -> $((have + more)))"
+    $B/solana program extend "$ID" "$more" -u "$U" 2>&1 | mask | tail -1
   fi
   LOG=target/verifiable/upgrade.log
   (cd client && PATH="$B:$PATH" FRCCR_RPC="$U" node cli.mjs upgrade "$ID" ../target/verifiable/frccr.so --upgrader "$UPG" --name frccr-self) 2>&1 | mask > "$LOG" || true

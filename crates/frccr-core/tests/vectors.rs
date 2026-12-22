@@ -112,7 +112,7 @@ fn negative() -> Vec<(&'static str, String, DecodeError)> {
         ("bad_tag", hx(&bad_tag), DecodeError::Tag),
         ("trailing", hx(&trailing), DecodeError::Trailing),
         ("bad_kind", hx(&bad_kind), DecodeError::Kind),
-        ("too_long", hx(&[0u8; 1025]), DecodeError::TooLong),
+        ("too_long", hx(&[0u8; MAX_ACTION_BYTES + 1]), DecodeError::TooLong),
     ]
 }
 

@@ -62,8 +62,8 @@ While the account is locked, the everyday key and its devices can no longer canc
 recovery key always reaches the rotation: the claim runs its full wait, the account moves to its recovery track, and
 the rotation there clears the lock.
 
-Why the everyday key does not use a bare reveal: an earlier version let it, on the argument that a copy taken from the
-mempool could only veto again. That was wrong. A veto the adversary withholds, instead of including, leaves the attempt
+Why the everyday key does not use a bare reveal: it would be tempting to argue that a copy taken from the mempool
+could only veto again, but that is wrong. A veto the adversary withholds, instead of including, leaves the attempt
 current with its secret known, and the adversary commits its own action under that secret and reveals it after the
 close: a forgery that needs no finality violation. Tamarin attacks that design (`proofs/frccr.spthy`, variant
 `BARE_VETO`).
