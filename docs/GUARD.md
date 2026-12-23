@@ -213,11 +213,18 @@ run the always-held build above; this rule reaches them only with a later upgrad
 
 Before the call:
 
-- Every program its Invokes name, and every executable account they are passed, must be System, SPL Token, Token-2022
-  or on the policy's allow list; otherwise the call is held. A program can call only programs whose accounts it is
-  given, so this bounds every program the vault's signature reaches. It is what keeps out value held at an address
-  derived from the vault's key, such as a deposit in an escrow, a vesting or a staking program: that token account
-  stores the program's address, not the vault's, so the checks below never see it as the vault's.
+- Every program its Invokes name, and every program account they are passed, must be System, SPL Token, Token-2022
+  or on the policy's allow list; otherwise the call is held. An account counts as a program when its executable flag
+  is set or when a loader owns it (BPF loaders 1 and 2, the upgradeable loader, Loader v4, the native loader), so the
+  check still works if the flag is retired. A loader also owns accounts that are not programs, such as an
+  upgradeable program's data account; passing one of an unlisted program holds the call, which errs on the safe side.
+  This check is what keeps out value held at an address derived from the vault's key, such as a deposit in an
+  escrow, a vesting or a staking program: that token account stores the program's address, not the vault's, so the
+  checks below never see it as the vault's.
+- Runtime assumption: a program can invoke only programs whose accounts are in its instruction's account list (Agave
+  checks this on every cross-program call today). The check relies on it: with it, the list of programs named and
+  passed bounds every program the vault's signature reaches. If a runtime ever let a program reach one it was not
+  passed, this check would no longer be enough.
 
 Then for every account the Invokes are passed, other than the vault itself:
 

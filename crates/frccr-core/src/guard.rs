@@ -308,6 +308,19 @@ fn plain_account(owner: &[u8; 32], d: &[u8]) -> bool {
     is_token(owner) && (d.len() == TOKEN_ACCOUNT_LEN
         || (*owner == TOKEN_2022_PROGRAM && d.len() > TOKEN_ACCOUNT_LEN && d.len() != MULTISIG_LEN && d[TOKEN_ACCOUNT_LEN] == 2))
 }
+/// The loaders that own every program account: BPF loaders 1 and 2, the upgradeable loader, Loader v4, and the
+/// native loader.
+const LOADERS: [[u8; 32]; 5] = [
+    [2, 168, 246, 145, 78, 136, 161, 107, 189, 35, 149, 133, 95, 100, 4, 217, 180, 244, 86, 183, 130, 27, 176, 20, 87, 73, 66, 140, 0, 0, 0, 0],
+    [2, 168, 246, 145, 78, 136, 161, 110, 57, 90, 225, 40, 148, 143, 250, 105, 86, 147, 55, 104, 24, 221, 71, 67, 82, 33, 243, 198, 0, 0, 0, 0],
+    [2, 168, 246, 145, 78, 136, 161, 176, 226, 16, 21, 62, 247, 99, 174, 43, 0, 194, 185, 61, 22, 193, 36, 210, 192, 83, 122, 16, 4, 128, 0, 0],
+    [5, 18, 180, 17, 81, 81, 227, 122, 173, 10, 139, 197, 211, 136, 46, 123, 127, 218, 76, 243, 210, 192, 40, 200, 207, 131, 54, 24, 0, 0, 0, 0],
+    [5, 135, 132, 191, 20, 139, 164, 40, 47, 176, 18, 87, 72, 136, 169, 241, 83, 160, 125, 173, 247, 101, 192, 69, 92, 154, 151, 3, 128, 0, 0, 0],
+];
+/// A program, or something a loader owns: the executable flag, or a loader as owner, so the check does not lean on
+/// the flag alone (proposals exist to retire it). A loader also owns non-program accounts (an upgradeable program's
+/// data account, a buffer); those count too, which only holds more calls.
+fn is_program(s: &Seen) -> bool { s.exec || LOADERS.contains(&s.owner) }
 /// A program a cleared call may reach: System, SPL Token, Token-2022, or one on the allow list.
 fn program_ok(g: View, p: &[u8; 32]) -> bool { *p == SYSTEM_PROGRAM || is_token(p) || g.allow().any(|a| a == *p) }
 fn rest_of(s: &Seen) -> Digest { h(TAG_SNAP, &[&s.owner, &s.data[..64], &s.data[72..]]) }
@@ -315,7 +328,7 @@ fn rest_of(s: &Seen) -> Digest { h(TAG_SNAP, &[&s.owner, &s.data[..64], &s.data[
 /// Clear the accounts of a policy-bound call (`seen`: every account its Invokes are passed, in any order, the vault
 /// included), or say it must be held (None).
 ///
-/// It is held when a call invokes a program, or is passed an executable account, that is not System, SPL Token,
+/// It is held when a call invokes a program, or is passed a program account (`is_program`), that is not System, SPL Token,
 /// Token-2022 or on the allow list (`calls`: the programs the Invokes name). A program can call only programs whose
 /// accounts it is given, so this bounds every program the vault's signature reaches, and a program that keeps the
 /// vault's deposits at an address derived from the vault's key (an escrow, a vesting or staking vault) cannot be
@@ -329,7 +342,7 @@ fn rest_of(s: &Seen) -> Digest { h(TAG_SNAP, &[&s.owner, &s.data[..64], &s.data[
 pub fn snapshot(g: View, vault: &[u8; 32], program: &[u8; 32], expect: &[Expect], seen: &[Seen], calls: &[[u8; 32]]) -> Option<Cleared> {
     if !g.active() || g.locked() { return None; }
     if calls.is_empty() || !calls.iter().all(|p| program_ok(g, p)) { return None; }
-    if seen.iter().any(|s| s.exec && !program_ok(g, &s.key)) { return None; }
+    if seen.iter().any(|s| is_program(s) && !program_ok(g, &s.key)) { return None; }
     let mut snaps: Vec<Snap> = Vec::new();
     let mut native = 0u64;
     for (q, s) in seen.iter().enumerate() {
@@ -878,6 +891,10 @@ mod tests {
         let mut with_program = acc.clone();
         with_program.push(Seen { key: ESCROW, owner: [7; 32], writable: false, exec: true, lamports: 1, data: &empty });
         assert_eq!(snapshot(View(&g), &VAULT, &[4; 32], &[], &with_program, &[AMM]), None);
+        // and so is one whose executable flag is clear but which a loader owns
+        let mut loader_owned = acc.clone();
+        loader_owned.push(Seen { key: ESCROW, owner: LOADERS[2], writable: false, exec: false, lamports: 1, data: &empty });
+        assert_eq!(snapshot(View(&g), &VAULT, &[4; 32], &[], &loader_owned, &[AMM]), None);
         // System, the token programs and listed programs as accounts are fine
         let mut with_token = acc.clone();
         with_token.push(Seen { key: TOKEN_PROGRAM, owner: [7; 32], writable: false, exec: true, lamports: 1, data: &empty });
