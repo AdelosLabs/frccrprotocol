@@ -182,18 +182,40 @@ fn bound_out(expect: &[Expect], vault: &[u8; 32]) -> Option<u64> {
 }
 
 /// Is the new policy no looser than the one in force, in every field?
+///
+/// The allow list has two jobs (GUARD.md section 9): it limits who a Transfer may pay, where an empty list limits
+/// nobody, and it names the programs a call may reach, where an empty list names none. An entry the list did not have
+/// loosens the second job even when it tightens the first (a first entry turns "pay anyone" into "pay one address",
+/// and also lets calls reach it), so every new entry waits out the hold, the first included. Removing every entry
+/// loosens the first job, so a non-empty list never becomes empty at once either. Modelled as `SetPolicy` in
+/// `proofs/ec/Policy.ec`; test `a_new_allow_list_entry_is_held_even_the_first`.
 fn tightens(g: View, cap: u64, window: u64, hold: u64, d0: u64, allow: &[[u8; 32]], off: bool) -> bool {
     if !g.active() { return true; } // from no policy, any policy (or none) is at least as tight
     if off { return false; }
     let old: Vec<[u8; 32]> = g.allow().collect();
-    let allow_ok = if old.is_empty() { true } else { !allow.is_empty() && allow.iter().all(|a| old.contains(a)) };
+    let allow_ok = allow.iter().all(|a| old.contains(a)) && (old.is_empty() || !allow.is_empty());
     cap <= g.cap() && window >= g.window() && hold >= g.hold() && d0 >= g.d0() && allow_ok
+}
+
+/// The most an action may tip its submitter, in all, and still run at once while an allow list is set: a tip goes to
+/// whoever submits the transaction, so a larger one is a payment the list never sees. 0.0001 SOL, about twenty
+/// ordinary transaction fees.
+pub const TIP_FREE: u64 = 100_000;
+
+fn tips(k: &Kind) -> u64 {
+    match k {
+        Kind::Tip { lamports } => *lamports,
+        Kind::Batch(items) => items.iter().fold(0u64, |t, it| t.saturating_add(tips(it))),
+        Kind::Solo(inner) | Kind::Bound { inner, .. } => tips(inner),
+        _ => 0,
+    }
 }
 
 /// Walk an action: its outflow, and whether anything in it is never inside the policy.
 /// `cleared`: the call cleared `snapshot`, and this many lamports of wrapped SOL may leave with it (section 8).
 fn walk(g: View, k: &Kind, vault: &[u8; 32], bound: Option<u64>, cleared: Option<u64>, out: &mut u64, never: &mut bool) {
-    let allowed = |to: &[u8; 32]| { let mut a = g.allow().peekable(); a.peek().is_none() || g.allow().any(|x| x == *to) };
+    let listed = g.allow().next().is_some();
+    let allowed = |to: &[u8; 32]| !listed || g.allow().any(|x| x == *to);
     match k {
         Kind::Transfer { to, lamports } => { *out = out.saturating_add(*lamports); if !allowed(to) { *never = true; } }
         Kind::Tip { lamports } => *out = out.saturating_add(*lamports),
@@ -206,7 +228,12 @@ fn walk(g: View, k: &Kind, vault: &[u8; 32], bound: Option<u64>, cleared: Option
             if let Some(b) = bound { *out = out.saturating_add(b); }
             if cleared.is_none() { *never = true; }
         }
-        Kind::SessionGrant { cap, .. } | Kind::SessionGrantFalcon { cap, .. } | Kind::SessionGrantWots { cap, .. } => *out = out.saturating_add(*cap),
+        // a session key pays any address, so while a list limits who the everyday key may pay a grant waits out
+        // the hold like a transfer to an address off the list (GUARD.md section 9)
+        Kind::SessionGrant { cap, .. } | Kind::SessionGrantFalcon { cap, .. } | Kind::SessionGrantWots { cap, .. } => {
+            *out = out.saturating_add(*cap);
+            if listed { *never = true; }
+        }
         Kind::SessionRevoke | Kind::Noop | Kind::RevokeDevice { .. } | Kind::Veto => {}
         Kind::SetPolicy { cap, window, hold, d0, allow, off } => if !tightens(g, *cap, *window, *hold, *d0, allow, *off) { *never = true },
         Kind::Rotate { .. } | Kind::SetGuardians { .. } | Kind::SetDuress { .. } | Kind::SetHeir { .. } | Kind::AddDevice { .. } => *never = true,
@@ -223,6 +250,25 @@ fn walk(g: View, k: &Kind, vault: &[u8; 32], bound: Option<u64>, cleared: Option
             walk(g, inner, vault, b, cleared, &mut inner_out, never);
             *out = out.saturating_add(match b { Some(b) if contains_invoke(inner) => inner_out.max(b), _ => inner_out });
         }
+    }
+}
+
+/// A Bound anywhere but at the top. The decoder never produces one (`decode_kind`), and `classify_with` holds one if
+/// it is ever handed one, so the counting never relies on the decoder and `proofs/ec/Bound.ec`'s grammar (a Bound at
+/// the top only) covers every action that runs at once.
+fn nested_bound(k: &Kind) -> bool {
+    fn any_bound(k: &Kind) -> bool {
+        match k {
+            Kind::Bound { .. } => true,
+            Kind::Batch(items) => items.iter().any(any_bound),
+            Kind::Solo(inner) => any_bound(inner),
+            _ => false,
+        }
+    }
+    match k {
+        Kind::Bound { inner, .. } | Kind::Solo(inner) => any_bound(inner),
+        Kind::Batch(items) => items.iter().any(any_bound),
+        _ => false,
     }
 }
 
@@ -260,6 +306,8 @@ pub fn classify_with(g: View, kind: &Kind, recovery: bool, slot: u64, vault: &[u
     let cleared = cleared.filter(|_| !g.locked() && matches!(kind, Kind::Bound { .. }));
     let (mut out, mut never) = (0u64, false);
     walk(g, kind, vault, None, cleared, &mut out, &mut never);
+    if nested_bound(kind) { never = true; }
+    if g.allow().next().is_some() && tips(kind) > TIP_FREE { never = true; }
     if g.locked() { return if out > 0 || never { Verdict::Hold } else { Verdict::Execute { out: 0 } }; }
     if never { return Verdict::Hold; }
     let (_, spent) = window_now(g, slot);
@@ -297,7 +345,16 @@ impl Snap { fn key(&self) -> &[u8; 32] { match self { Snap::Held { key, .. } | S
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Cleared { pub snaps: Vec<Snap>, pub native: u64 }
 
+/// Does the account's data mention the key, at any offset? Deliberately broad: a mention the guard cannot place in an
+/// authority field it follows gets the call held (`snapshot`), so a stray match can only hold a call, never clear one.
+/// A key a program keeps in another form (hashed, or as a seed of an address) is not a mention; such a program is kept
+/// out by the owner and program rules instead, unless it is on the allow list.
 fn holds_key(d: &[u8], k: &[u8; 32]) -> bool { d.len() >= 32 && d.windows(32).any(|w| w == k) }
+/// The key as one of a plain token account's authorities: owner (32..64), delegate (72..76 tag, 76..108) or close
+/// authority (129..133 tag, 133..165).
+fn token_authority(d: &[u8], k: &[u8; 32]) -> bool {
+    d[32..64] == *k || (u32_at(d, 72) == 1 && d[76..108] == *k) || (u32_at(d, 129) == 1 && d[133..165] == *k)
+}
 fn is_token(owner: &[u8; 32]) -> bool { *owner == TOKEN_PROGRAM || *owner == TOKEN_2022_PROGRAM }
 /// A multisig of either token program: 355 bytes. Token-2022 never sizes an extended account to it, so the length alone
 /// tells a multisig apart, as Token-2022's own account check does.
@@ -306,7 +363,30 @@ const MULTISIG_LEN: usize = 355;
 /// and a multisig's sixth signer key covers that byte, so its length is checked first).
 fn plain_account(owner: &[u8; 32], d: &[u8]) -> bool {
     is_token(owner) && (d.len() == TOKEN_ACCOUNT_LEN
-        || (*owner == TOKEN_2022_PROGRAM && d.len() > TOKEN_ACCOUNT_LEN && d.len() != MULTISIG_LEN && d[TOKEN_ACCOUNT_LEN] == 2))
+        || (*owner == TOKEN_2022_PROGRAM && d.len() > TOKEN_ACCOUNT_LEN && d.len() != MULTISIG_LEN && d[TOKEN_ACCOUNT_LEN] == 2
+            && account_extensions_ok(&d[TOKEN_ACCOUNT_LEN + 1..])))
+}
+/// Token-2022's account-side extensions (`ExtensionType` 2, 5, 7, 8, 11, 13, 15, 17, 27: transfer fee amount,
+/// confidential transfer account, immutable owner, memo transfer, CPI guard, non-transferable account, transfer hook
+/// account, confidential transfer fee amount, pausable account). None names an authority: a token account's only
+/// authorities are its owner, delegate and close authority. Whatever a call does to them, `after` sees it, since it
+/// keeps every byte past the amount.
+const ACCOUNT_EXTENSIONS: [u16; 9] = [2, 5, 7, 8, 11, 13, 15, 17, 27];
+/// Walk the extensions as Token-2022 does (type u16, length u16, value; a type of 0 or too few bytes for a type ends
+/// the list), and accept only well-formed entries of account-side types. A mint's extension, or a type this code does
+/// not know, makes the account something other than a plain token account, so a call touching it is held.
+fn account_extensions_ok(tlv: &[u8]) -> bool {
+    let mut p = 0usize;
+    loop {
+        if tlv.len() < p + 2 { return true; }
+        let t = u16::from_le_bytes([tlv[p], tlv[p + 1]]);
+        if t == 0 { return true; }
+        if tlv.len() < p + 4 || !ACCOUNT_EXTENSIONS.contains(&t) { return false; }
+        let n = u16::from_le_bytes([tlv[p + 2], tlv[p + 3]]) as usize;
+        p += 4;
+        if tlv.len() < p + n { return false; }
+        p += n;
+    }
 }
 /// The loaders that own every program account: BPF loaders 1 and 2, the upgradeable loader, Loader v4, and the
 /// native loader.
@@ -350,7 +430,9 @@ pub fn snapshot(g: View, vault: &[u8; 32], program: &[u8; 32], expect: &[Expect]
         let writable = seen.iter().any(|t| t.key == s.key && t.writable);
         if q != seen.iter().position(|t| t.key == s.key).unwrap_or(q) { continue; }
         if holds_key(s.data, vault) {
-            if !plain_account(&s.owner, s.data) { return None; }
+            // the key must be an authority the guard follows: anywhere else in the account it is a meaning the
+            // guard cannot read, and the call is held
+            if !plain_account(&s.owner, s.data) || !token_authority(s.data, vault) { return None; }
             if !writable { continue; } // the runtime keeps a read-only account as it is
             let nat = s.data[..32] == NATIVE_MINT;
             let amt = u64_at(s.data, 64);
@@ -940,6 +1022,121 @@ mod tests {
         assert!(after(&c, &VAULT, &[seen(30, TOKEN_PROGRAM, true, RENT, &closable_by_vault)]));
         // an account the check expects that is missing afterwards fails it
         assert!(!after(&c, &VAULT, &[]));
+    }
+
+    #[test]
+    fn a_new_allow_list_entry_is_held_even_the_first() {
+        // The everyday key lists an escrow program as the first entry, then empties a deposit the vault keeps there:
+        // the listing waits out the hold, so the second step is held too.
+        const ESCROW: [u8; 32] = [77; 32];
+        let set = |allow: Vec<[u8; 32]>| Kind::SetPolicy { cap: 5_000_000, window: 50, hold: 20, d0: 0, allow, off: false };
+        let none = allowing(5_000_000, vec![]);
+        assert_eq!(classify(View(&none), &set(vec![ESCROW]), false, 1, &VAULT), Verdict::Hold);
+        assert_eq!(classify(View(&none), &set(vec![]), false, 1, &VAULT), Verdict::Execute { out: 0 });
+        let deposit = token_account(MINT, [8; 32], 500_000_000);
+        let thief = token_account(MINT, [3; 32], 0);
+        let acc = vec![seen(40, TOKEN_PROGRAM, true, RENT, &deposit), seen(41, TOKEN_PROGRAM, true, RENT, &thief)];
+        assert_eq!(snapshot(View(&none), &VAULT, &[4; 32], &[], &acc, &[ESCROW]), None);
+        // with a list: a new entry is held, the same list or a smaller non-empty one runs, emptying it is held
+        let one = allowing(5_000_000, vec![AMM, [1; 32]]);
+        assert_eq!(classify(View(&one), &set(vec![AMM, ESCROW]), false, 1, &VAULT), Verdict::Hold);
+        assert_eq!(classify(View(&one), &set(vec![ESCROW]), false, 1, &VAULT), Verdict::Hold);
+        assert_eq!(classify(View(&one), &set(vec![[1; 32], AMM]), false, 1, &VAULT), Verdict::Execute { out: 0 });
+        assert_eq!(classify(View(&one), &set(vec![AMM]), false, 1, &VAULT), Verdict::Execute { out: 0 });
+        assert_eq!(classify(View(&one), &set(vec![]), false, 1, &VAULT), Verdict::Hold);
+        // from no policy at all, any policy runs at once: nothing was limited before it
+        assert_eq!(classify(View(&vec![0u8; LEN]), &set(vec![ESCROW]), false, 1, &VAULT), Verdict::Execute { out: 0 });
+    }
+
+    #[test]
+    fn with_a_list_tips_and_session_grants_wait() {
+        let listed = allowing(5_000_000, vec![[1; 32]]);
+        let open = allowing(5_000_000, vec![]);
+        let tip = |l| Kind::Tip { lamports: l };
+        let grants = [Kind::SessionGrant { key: [3; 32], expires_slot: 9, cap: 4_000_000 },
+                      Kind::SessionGrantFalcon { pk_hash: [3; 32], expires_slot: 9, cap: 4_000_000 },
+                      Kind::SessionGrantWots { root: [3; 32], expires_slot: 9, cap: 4_000_000 }];
+        // without a list a tip and a grant within the cap run, as before
+        assert_eq!(classify(View(&open), &tip(4_000_000), false, 1, &VAULT), Verdict::Execute { out: 4_000_000 });
+        for g in &grants { assert_eq!(classify(View(&open), g, false, 1, &VAULT), Verdict::Execute { out: 4_000_000 }); }
+        // with a list: a grant waits, a tip above TIP_FREE in all waits, a small tip runs
+        for g in &grants { assert_eq!(classify(View(&listed), g, false, 1, &VAULT), Verdict::Hold, "{g:?}"); }
+        assert_eq!(classify(View(&listed), &tip(TIP_FREE + 1), false, 1, &VAULT), Verdict::Hold);
+        assert_eq!(classify(View(&listed), &tip(TIP_FREE), false, 1, &VAULT), Verdict::Execute { out: TIP_FREE });
+        let split = Kind::Batch(vec![tip(TIP_FREE), Kind::Transfer { to: [1; 32], lamports: 5 }, tip(1)]);
+        assert_eq!(classify(View(&listed), &split, false, 1, &VAULT), Verdict::Hold);
+        let paid = Kind::Batch(vec![Kind::Transfer { to: [1; 32], lamports: 5 }, tip(5_000)]);
+        assert_eq!(classify(View(&listed), &paid, false, 1, &VAULT), Verdict::Execute { out: 5_005 });
+    }
+
+    #[test]
+    fn a_bound_below_the_top_is_held() {
+        let g = allowing(5_000_000, vec![AMM]);
+        let inv = Kind::Invoke { program: AMM, metas: vec![], data: vec![] };
+        let b = |min: i64, inner: Kind| Kind::Bound { expect: vec![Expect { account: VAULT, what: EXPECT_LAMPORTS, min, max: 0 }], inner: Box::new(inner) };
+        for k in [b(-1, b(-1, inv.clone())), b(-1, Kind::Batch(vec![b(-1, inv.clone())])),
+                  Kind::Batch(vec![b(-1, Kind::Noop)]), Kind::Solo(Box::new(b(0, Kind::Noop)))] {
+            assert_eq!(classify_with(View(&g), &k, false, 1, &VAULT, Some(0)), Verdict::Hold, "{k:?}");
+        }
+        assert_eq!(classify_with(View(&g), &b(-1, Kind::Noop), false, 1, &VAULT, Some(0)), Verdict::Execute { out: 0 });
+    }
+
+    #[test]
+    fn the_vault_key_counts_only_in_an_authority_field() {
+        let g = allowing(5_000_000, vec![AMM]);
+        let calls = [AMM];
+        let one = |d: &[u8]| { let acc = vec![Seen { key: [50; 32], owner: TOKEN_PROGRAM, writable: true, exec: false, lamports: RENT, data: d }];
+                               snapshot(View(&g), &VAULT, &[4; 32], &[], &acc, &calls) };
+        // owner, delegate, close authority: followed, so the call clears and the account is checked afterwards
+        let owned = token_account(MINT, VAULT, 9);
+        let mut delegate = token_account(MINT, [8; 32], 9); delegate[72] = 1; delegate[76..108].copy_from_slice(&VAULT);
+        let mut closer = token_account(MINT, [8; 32], 9); closer[129] = 1; closer[133..165].copy_from_slice(&VAULT);
+        for d in [&owned, &delegate, &closer] {
+            assert!(matches!(one(d).unwrap().snaps[..], [Snap::Held { .. }]));
+        }
+        // the key in a delegate slot whose tag says "none", or in the mint field: not an authority, so held
+        let mut stale = token_account(MINT, [8; 32], 9); stale[76..108].copy_from_slice(&VAULT);
+        let as_mint = token_account(VAULT, [8; 32], 9);
+        for d in [&stale, &as_mint] { assert_eq!(one(d), None); }
+        // Token-2022 extensions: account-side ones are fine, a mint's or an unknown one is not, nor a malformed list
+        let ext = |entries: &[(u16, &[u8])], pad: usize| {
+            let mut d = token_account(MINT, VAULT, 9); d.push(2);
+            for (t, v) in entries { d.extend_from_slice(&t.to_le_bytes()); d.extend_from_slice(&(v.len() as u16).to_le_bytes()); d.extend_from_slice(v); }
+            d.resize(d.len() + pad, 0); d
+        };
+        let good = ext(&[(7, &[]), (2, &[0; 8]), (11, &[1])], 3);
+        assert!(plain_account(&TOKEN_2022_PROGRAM, &good));
+        assert!(after(&one2022(&g, &good), &VAULT, &[Seen { key: [50; 32], owner: TOKEN_2022_PROGRAM, writable: true, exec: false, lamports: RENT, data: &good }]));
+        for bad in [ext(&[(12, &[0; 32])], 0), ext(&[(7, &[]), (999, &[])], 0), ext(&[(2, &[0; 8])], 0)[..175].to_vec()] {
+            assert!(!plain_account(&TOKEN_2022_PROGRAM, &bad));
+            let acc = vec![Seen { key: [50; 32], owner: TOKEN_2022_PROGRAM, writable: true, exec: false, lamports: RENT, data: &bad }];
+            assert_eq!(snapshot(View(&g), &VAULT, &[4; 32], &[], &acc, &calls), None);
+        }
+        // an extension's bytes are kept: changing one after the call fails the check
+        let mut changed = good.clone(); let at = changed.len() - 4; changed[at] = 0;
+        assert!(!after(&one2022(&g, &good), &VAULT, &[Seen { key: [50; 32], owner: TOKEN_2022_PROGRAM, writable: true, exec: false, lamports: RENT, data: &changed }]));
+    }
+    fn one2022(g: &[u8], d: &[u8]) -> Cleared {
+        let acc = vec![Seen { key: [50; 32], owner: TOKEN_2022_PROGRAM, writable: true, exec: false, lamports: RENT, data: d }];
+        snapshot(View(g), &VAULT, &[4; 32], &[], &acc, &[AMM]).unwrap()
+    }
+
+    #[test]
+    fn an_account_passed_twice_is_checked_once_as_writable() {
+        // The same account named twice, read-only first and writable second (the runtime gives both the same data):
+        // it is checked as writable, and once.
+        let g = allowing(5_000_000, vec![AMM]);
+        let tok = token_account(MINT, VAULT, 1_000);
+        let acc = vec![seen(60, TOKEN_PROGRAM, false, RENT, &tok), seen(60, TOKEN_PROGRAM, true, RENT, &tok)];
+        let c = snapshot(View(&g), &VAULT, &[4; 32], &[], &acc, &[AMM]).unwrap();
+        assert_eq!(c.snaps.len(), 1);
+        assert!(matches!(c.snaps[0], Snap::Held { amt: 1_000, .. }));
+        let fell = token_account(MINT, VAULT, 999);
+        assert!(!after(&c, &VAULT, &[seen(60, TOKEN_PROGRAM, false, RENT, &fell), seen(60, TOKEN_PROGRAM, true, RENT, &fell)]));
+        assert!(after(&c, &VAULT, &[seen(60, TOKEN_PROGRAM, true, RENT, &tok)]));
+        // writable first and read-only second: the same
+        let acc2 = vec![seen(60, TOKEN_PROGRAM, true, RENT, &tok), seen(60, TOKEN_PROGRAM, false, RENT, &tok)];
+        assert_eq!(snapshot(View(&g), &VAULT, &[4; 32], &[], &acc2, &[AMM]), Some(c));
     }
 
     #[test]

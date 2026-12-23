@@ -12,6 +12,16 @@ verified finalization certificate. If no witness proves it, the reveal is still 
 about 13 seconds) after the close, capped at half the reveal phase, so a leader that drops certificates can delay a
 reveal but never freeze the account.
 
+**What the on-chain check is, and is not.** It checks that each witness is owned by the vote program, never how much
+stake stands behind it, and it gives way to the fallback after 32 slots in any case. So it does not decide safety. It
+keeps an honest reveal from landing before the close is final on the ordinary path, and it makes an early reveal
+take some work. The protection is in the wallet: Rule D releases the secret only when every provider it reads agrees,
+at finalized commitment, that the close is final (`frccr_wallet::Wallet::decide`; `exec_once` and `ledger_bound` in
+`proofs/ec/Ledger.ec` take the wallet's view of finality as their assumption, not the program's check). An attacker
+who controls a vote account with no stake, or who waits out the fallback, gains nothing unless the wallet also
+releases early. Weighing witnesses by stake on chain would need the stake history of the epoch, which a program cannot
+read today; SIMD-0772's record, which carries the 60% stake threshold itself, is the way to close it (below).
+
 The parser knows three vote-state layouts (V1_14_11, V3, V4). Anything else, and anything truncated or out of range,
 proves nothing (`finality_tests::unknown_or_damaged_layouts_prove_nothing`), so a reveal then waits for the fallback.
 A layout change makes the guard slower, never unsafe.

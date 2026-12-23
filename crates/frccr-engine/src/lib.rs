@@ -26,5 +26,5 @@ pub mod sol;
 pub mod swap;
 pub mod tokens;
 
-pub use engine::{enroll, Burn, Engine, GuardInfo, Live, Options, Outcome, Providers, Request, SessionKey, Status, Step};
+pub use engine::{enroll, on_our_keys, TAKEN, Burn, Engine, GuardInfo, Live, Options, Outcome, Providers, Request, SessionKey, Status, Step};
 pub use frccr_wallet::{SCHEME_ED25519, SCHEME_FALCON512, SCHEME_WOTS};

@@ -80,6 +80,24 @@ const DEFAULTS = TIERS[tierName];
 const keyPath = (kind) => path.join(keysDir, `${name}.${kind}.key`);
 const labelPath = () => path.join(keysDir, `${name}.label`);
 const storedLabel = () => (fs.existsSync(labelPath()) ? new Uint8Array(Buffer.from(fs.readFileSync(labelPath(), 'utf8').trim(), 'hex')) : null);
+const rootsPath = () => path.join(keysDir, `${name}.roots.json`);
+const same = (a, b) => Buffer.from(a).equals(Buffer.from(b));
+// A label is public before its account exists, and nothing on chain ties it to the roots first registered under it:
+// whoever registers it first chooses the keys (docs/GUARD.md section 11). So no account is used, funded, enrolled to
+// or handed a program until its tracks are shown to be on our keys: each holds the root its key gives for the
+// account's epoch and that track's cell. The recovery key is kept offline, so the recovery root it gave is recorded
+// (public, not a secret) when this client registers or rotates, and checked against that while the recovery track
+// is unused.
+const recordRecovery = (epoch, root) => fs.writeFileSync(rootsPath(), JSON.stringify({ epoch, recovery: Buffer.from(root).toString('hex') }) + '\n', { mode: 0o600 });
+function checkOurs(vault, v, w, rec) {
+  const taken = (which) => die(`account ${vault} is not on your ${which} key: its address was registered with someone else's keys. Do not use, fund or enroll to it; make new keys with init.`);
+  if (!same(v.main.root, w.root(v.epoch, Number(v.main.i)))) taken('everyday');
+  if (rec) { if (!same(v.rec.root, rec.root(v.epoch, Number(v.rec.i)))) taken('recovery'); return; }
+  const r = fs.existsSync(rootsPath()) ? JSON.parse(fs.readFileSync(rootsPath(), 'utf8')) : null;
+  if (r && r.epoch === v.epoch && v.rec.i === 0n) { if (r.recovery !== Buffer.from(v.rec.root).toString('hex')) taken('recovery'); return; }
+  if (flag('accept-unverified-recovery')) { console.error(`warning: ${vault}'s recovery key is not checked (--accept-unverified-recovery)`); return; }
+  die(`cannot check that account ${vault} is on your recovery key: put ${keyPath('recovery')} back for one run (it is checked and its root recorded), or pass --accept-unverified-recovery if you saw this client register the account`);
+}
 const readKey = (kind) => { const p = keyPath(kind); if (!fs.existsSync(p)) die(`no ${kind} key at ${p} (run init)`); const k = Buffer.from(fs.readFileSync(p, 'utf8').trim(), 'hex'); if (k.length === 48) die(`${p} is a 48-byte key from before the move to 512-bit keys: make a new one with init and register a new account`); if (k.length !== 64) die(`${p} is not a 64-byte key`); return new Uint8Array(k); };
 const payer = await createKeyPairSignerFromBytes(Uint8Array.from(JSON.parse(fs.readFileSync(payerFile, 'utf8'))));
 await loadCore();
@@ -120,6 +138,9 @@ async function account() {
   if (raw.length < F.VAULT_SPACE && cmd !== 'status') die(`account ${vault} is on an older layout (${raw.length} bytes, the program now uses ${F.VAULT_SPACE}): run \`node cli.mjs migrate --name ${name}\` first (permissionless, costs only rent)`);
   const v = F.decodeVault(raw);
   const w = new WasmWallet({ key, lbl, params: v.params, rpc: rpcUrl, finalRpcs: finals, sendRpcs: finals, payer, txVersion: 1 });
+  const rec = fs.existsSync(keyPath('recovery')) ? new WasmWallet({ key: readKey('recovery'), lbl, track: F.TRACK_RECOVERY, params: v.params, rpc: rpcUrl, finalRpcs: finals, sendRpcs: finals, payer }) : null;
+  checkOurs(vault, v, w, rec);
+  if (rec && v.rec.i === 0n) recordRecovery(v.epoch, v.rec.root);
   return { key, lbl, vault, v, w };
 }
 
@@ -135,7 +156,11 @@ if (cmd === 'init') {
   const rec = new WasmWallet({ key: readKey('recovery'), labelKey: key, track: F.TRACK_RECOVERY, params, rpc: rpcUrl, finalRpcs: finals, sendRpcs: finals, payer });
   const vault = await w.vault();
   const r = await send(rpc, payer, [F.ixRegister(vault, payer, w.lbl, params, w.root(0, 0), rec.root(0, 0))]);
+  // read it back either way: a register that lost a race leaves an account on someone else's keys at this address
+  const got = (await rpc.getAccountInfo(vault, { encoding: 'base64', commitment: 'confirmed' }).send()).value;
+  if (got) checkOurs(vault, F.decodeVault(Buffer.from(got.data[0], 'base64')), w, rec);
   if (!r.ok) die('register failed: ' + mask(r.err));
+  recordRecovery(0, rec.root(0, 0));
   console.log(`account ${vault}\nkeys in ${keysDir} (${name}.main.key, ${name}.recovery.key): move the recovery key offline now`);
 } else if (cmd === 'status') {
   const { vault, v } = await account();
@@ -301,7 +326,10 @@ if (cmd === 'init') {
   if (have && have.owner !== SYSTEM) die(`the entry address ${entry} belongs to ${have.owner}, not the enrollment program: refusing`);
   if (!flag('yes')) die(`this permanently binds ${owner.address} to FR-CCR account ${vault}, whose keys come from this wallet's seed. Re-run with --yes.`);
   const ixs = [];
-  if (!(await rpc.getAccountInfo(vault, { encoding: 'base64', commitment: 'confirmed' }).send()).value) ixs.push(F.ixRegister(vault, payer, w.lbl, params, w.root(0, 0), rec.root(0, 0)));
+  // an account already at the address is enrolled to only if it is on this wallet's keys: the entry never changes
+  const existing = (await rpc.getAccountInfo(vault, { encoding: 'base64', commitment: 'confirmed' }).send()).value;
+  if (existing) checkOurs(vault, F.decodeVault(Buffer.from(existing.data[0], 'base64')), w, rec);
+  else ixs.push(F.ixRegister(vault, payer, w.lbl, params, w.root(0, 0), rec.root(0, 0)));
   ixs.push(await ixEnroll(owner, payer, vault, w.lbl, await rpc.getMinimumBalanceForRentExemption(112n).send()));
   const r = await send(rpc, payer, ixs, { cu: 400_000 });
   if (!r.ok) die('enroll failed: ' + mask(r.err));
@@ -335,6 +363,7 @@ if (cmd === 'init') {
     if (fs.existsSync(keyPath(kind))) fs.renameSync(keyPath(kind), `${keyPath(kind)}.epoch${v.epoch}`);
     fs.renameSync(next(kind), keyPath(kind));
   }
+  recordRecovery(v.epoch + 1, nr.root(v.epoch + 1, 0));
   console.log(`account ${vault} now at epoch ${v.epoch + 1} with fresh keys in ${keysDir} (${name}.main.key, ${name}.recovery.key, label ${name}.label); the old keys no longer open anything${file ? '' : `, kept as *.epoch${v.epoch}: delete them`}. Move the new recovery key offline now`);
 } else {
   console.log(fs.readFileSync(new URL(import.meta.url), 'utf8').split('\n').slice(1, 15).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'));

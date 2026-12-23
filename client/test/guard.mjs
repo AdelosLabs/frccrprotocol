@@ -381,6 +381,33 @@ async function main() {
   }
 
   // G10: pipelining by default: a queue of three runs each next commitment inside the previous reveal
+  if (want('G13')) {
+    // The allow list (GUARD.md section 4): every new entry waits out the hold, the first included, since an entry is
+    // also a program calls may reach; and while a list is set, session grants and tips above TIP_FREE wait too,
+    // since a session key and a tip pay addresses the list never sees.
+    const a = await newAccount(payer);
+    await a.main.run({ requestId: rid(), kind: { type: 'set_policy', cap: 100_000_000n, window: 5000n, hold: 400n } });
+    const first = await runTau(a.main, { type: 'set_policy', cap: 100_000_000n, window: 5000n, hold: 400n, allow: [F.addrBytes(MEMO)] });
+    let g = (await state(a.vault)).guard;
+    check('G13a listing a first program on an empty allow list is held', first.r.done && g.held !== null && F.eq(g.held.digest, F.heldDigest(first.tau)) && g.allow.length === 0,
+      first.r.log?.join('>'));
+    const b = await newAccount(payer);
+    const to = await fresh();
+    await b.main.run({ requestId: rid(), kind: { type: 'set_policy', cap: 100_000_000n, window: 5000n, hold: 400n, allow: [F.addrBytes(to)] } });
+    const grant = await runTau(b.main, { type: 'session_grant', key: F.addrBytes(await fresh()), expiresSlot: 2n ** 40n, cap: 10_000_000n });
+    g = (await state(b.vault)).guard;
+    check('G13b with a list, a session grant is held', grant.r.done && g.held !== null && F.eq(g.held.digest, F.heldDigest(grant.tau)), grant.r.log?.join('>'));
+    const c = await newAccount(payer);
+    await c.main.run({ requestId: rid(), kind: { type: 'set_policy', cap: 100_000_000n, window: 5000n, hold: 400n, allow: [F.addrBytes(to)] } });
+    const small = await runTau(c.main, { type: 'batch', items: [transferKind(to, 1_000_000n), { type: 'tip', lamports: 5_000n }] });
+    g = (await state(c.vault)).guard;
+    const ranSmall = small.r.done && g.held === null && (await balance(to)) === 1_000_000n;
+    const big = await runTau(c.main, { type: 'tip', lamports: 10_000_000n });
+    g = (await state(c.vault)).guard;
+    check('G13c with a list, a small tip runs and a large one is held', ranSmall && big.r.done && g.held !== null && F.eq(g.held.digest, F.heldDigest(big.tau)),
+      `${small.r.log?.join('>')} | ${big.r.log?.join('>')}`);
+  }
+
   if (want('G10')) {
     const a = await newAccount(payer);
     const xs = [await fresh(), await fresh(), await fresh()];

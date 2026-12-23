@@ -10,7 +10,7 @@ hash-only and enforced by the program; no third party, no new cryptographic assu
 ## 1. The rule
 
 Each account may carry a **policy**: an outflow cap `V` lamports per window of `L` slots, a hold time `T` slots, an
-optional allow-list of up to four recipients, and an optional deposit floor.
+optional allow-list of up to four addresses (section 9), and an optional deposit floor.
 
 - An action **inside** the policy executes on reveal, as today.
 - An action **outside** it does not execute on reveal. The reveal still consumes the cell, but the program only records
@@ -28,11 +28,11 @@ An account with no policy (every account before 1.1, and any account that never 
 | Action | Inside when |
 |---|---|
 | Transfer `to`, `l` | the window's outflow plus `l` stays within `V`, and the allow-list is empty or holds `to` |
-| Tip `l` | the window's outflow plus `l` stays within `V` |
-| Session grant (any scheme) with cap `c` | the window's outflow plus `c` stays within `V`: session budgets count inside `V` |
+| Tip `l` | the window's outflow plus `l` stays within `V`, and with an allow-list set, the action's tips add up to at most `TIP_FREE` (100,000 lamports) |
+| Session grant (any scheme) with cap `c` | the window's outflow plus `c` stays within `V` (session budgets count inside `V`), and no allow-list is set |
 | Invoke | never: under a policy every call to another program is held (section 8). A bound still sets what it may take, which counts against the window when the held call executes |
 | Session revoke, device revoke, Noop | always (they only take authority away) |
-| Set policy | the new policy is no looser in every field (lower or equal `V`, longer or equal `L` and `T`, higher or equal deposit floor, an allow-list that only removes entries, or turns one on) |
+| Set policy | the new policy is no looser in every field (lower or equal `V`, longer or equal `L` and `T`, higher or equal deposit floor, an allow-list that only removes entries and is not dropped; adding any entry, the first included, is held) |
 | Rotate (main or a device), set guardians, set duress, set heir, add device, turn the policy off | never |
 | Rotate on the recovery track | always: the recovery path already waits about seven days |
 
@@ -257,3 +257,73 @@ the guard's unit tests (`a_cleared_swap_runs_inside_the_policy_and_counts_its_wr
 `calls_the_snapshot_cannot_follow_are_held`, `a_call_to_a_program_off_the_list_is_held_whatever_its_accounts`,
 `a_token_2022_multisig_never_passes_as_a_token_account`, `an_account_handed_to_the_vault_must_come_clean`) and blocks
 G11 and G12 of `client/test/guard.mjs` on both programs.
+
+## 9. The allow list (23 December 2026, not deployed yet)
+
+The list does two jobs that pull in opposite directions. It names the addresses a transfer may pay inside the cap
+(with no list, any), and the programs a cleared call may reach (with no list, none: section 8). So putting the first
+entry on an empty list narrows who transfers pay but widens what calls reach. Until this change the source counted
+that first entry as a tightening and ran it at once: a stolen everyday key could list an escrow or a vault program
+that pays whoever calls it, and call it inside the cap without waiting. Now every new entry waits out the hold, the
+first included, and dropping the list (back to paying anyone) is held as before (`guard::tightens`). Proved in
+`proofs/ec/Policy.ec`: callable and payable addresses grow only by executing a held change after its hold
+(`reach_grows_only_by_exec`, `run_reach`), and the old rule is shown to widen at once (`old_rule_widens_at_once`).
+
+With a list set, two actions that pay addresses the list never sees wait out the hold too:
+
+- **Session grants**, of any scheme. A session key pays whoever it signs for, without the list. With no list, a grant
+  inside the cap still runs at once.
+- **Tips above `TIP_FREE`** (100,000 lamports in all, per action). A tip goes to whoever lands the transaction, so a
+  thief can collect it. Small tips, which pay for priority, still run.
+
+What the list still does not limit:
+
+- A session granted before the list was set keeps paying anyone up to what is left of its cap. Revoke it (immediate)
+  when turning a list on; the wallet should offer that in the same step.
+- Wrapped SOL a cleared call spends goes where the listed program sends it, within the cap (section 8).
+
+Tests: `a_new_allow_list_entry_is_held_even_the_first`, `with_a_list_tips_and_session_grants_wait`, and block G13 of
+`client/test/guard.mjs`. No client predicts holds: the wallet reads the held action from the account after each reveal
+(`frccr_wallet::alarms`), and it never adds list entries, only carries the list forward, so quick pay under a list
+now shows as held.
+
+## 10. Limits
+
+- **The heir is paid in SOL only.** `heir_finish` pays the balance above rent and freezes the account. Tokens the
+  vault owns, authorities it holds (an upgrade authority, a mint authority) and stake stay with a frozen account, out
+  of the heir's reach. Until the heir path can hand those over, move them out of a guarded account that relies on
+  inheritance, or keep only SOL there.
+- **A mint's own authorities sit above the guard.** A Token-2022 mint with a permanent delegate lets that delegate move
+  or burn any account of the mint, the vault's included, with no signature from the vault. A mint's freeze authority
+  can freeze the vault's account. The guard cannot see or stop either; hold such tokens only if you trust the mint's
+  authority. A transfer hook is the mint's too, but a cleared call that moves tokens out reverts whatever the hook does.
+- **Token-2022 extensions.** An extended token account counts as the vault's only if every extension it carries is one
+  of the account-side kinds the guard knows (`guard::ACCOUNT_EXTENSIONS`: transfer fee amount, confidential transfer account,
+  immutable owner, memo transfer, CPI guard, non-transferable account, transfer hook account, confidential transfer
+  fee amount, pausable account) and its TLV list parses to the end; anything else holds the call. The vault's key counts only in the account's owner,
+  delegate or close authority field, never somewhere else in its data.
+- **A held call runs without the after-check.** `execute_held` releases a held action after its hold and runs it with
+  the account signing, like an account with no policy; only its Bound expectations are checked after it. That is the
+  design: the owner had `T` slots to veto it. Veto anything you did not ask for (the wallet raises the alarm).
+- **An account passed twice is checked once.** The runtime gives both copies the same data; the guard records it once,
+  as writable if either copy is, and checks it after the call against that one record
+  (`an_account_passed_twice_is_checked_once_as_writable`).
+- **A Bound is a top-level wrapper only.** The decoder refuses a Bound inside a Batch or another Bound, and the guard
+  holds one if it ever saw it (`a_bound_below_the_top_is_held`), so a bound is never read for less than it covers.
+
+## 11. Registering: the address is public before the account
+
+An account's address comes from its label, and the label is public as soon as anyone knows the owner's key or a
+wallet that enrolls to it. Nothing on chain ties the label to the roots first registered under it, so whoever
+registers it first chooses the keys. A watcher who sees a register fail, or an enrollment sent with its own register
+inside, can register the label first with keys of their own; anything the owner then deposits, enrolls or hands a
+program to goes to an account the owner cannot open.
+
+The clients check before they use an account (23 December 2026): the CLI (`init`, `enroll`, every command that reads
+the account) and the desktop wallet (`frccr_engine::enroll`) read it back and refuse it unless each track holds the
+root the owner's keys give for the account's epoch and that track's cell. The CLI records the recovery root it
+registered so the check works while the recovery key is offline. On a refusal: do not fund the address; make new keys.
+
+The on-chain fix comes with the next deployment: the vault address will also be derived from a hash of the first
+main and recovery roots, so a register with other keys lands at a different address. That changes every address, so
+it waits for a new program id or a migration path.

@@ -917,11 +917,28 @@ fn agree(answers: Vec<Option<Account>>) -> View {
     Some((first.data, f))
 }
 
+/// Whether the account bytes `data` are on these two keys: each track holds the root its key gives for the
+/// account's epoch and that track's cell. A label is public before its account exists, and nothing on chain ties it
+/// to the roots first registered under it, so whoever registers it first chooses the keys: an account is not used,
+/// funded or enrolled to until this holds (docs/GUARD.md section 11).
+pub fn on_our_keys(main: &mut Wallet, rec: &mut Wallet, data: &[u8]) -> Result<bool, String> {
+    let v = decode_vault(data).ok_or("the account does not decode")?;
+    Ok(main.root(v.epoch, v.main.i).map_err(|e| e.to_string())? == v.main.root
+        && rec.root(v.epoch, v.rec.i).map_err(|e| e.to_string())? == v.rec.root)
+}
+
+/// The refusal for an account someone else registered first.
+pub const TAKEN: &str = "the account address was registered with someone else's keys first: do not use or fund it, and make new keys";
+
 /// Register a new account: its main and recovery roots for cell 0, then `funding` lamports into it. Returns the
-/// vault's address. The recovery wallet is the recovery key's view of the same label.
+/// vault's address. The recovery wallet is the recovery key's view of the same label. An account already at the
+/// address is accepted only if it is on these keys (`on_our_keys`): a run that registered it before, not a squatter.
 pub fn enroll(main: &mut Wallet, rec: &mut Wallet, payer: &SigningKey, rpc: &Rpc, funding: u64) -> Result<Pubkey, String> {
     let program = main.program;
     let vault = ix::vault_address(&program, &main.label)?;
+    if let Some(a) = rpc.account(&b58(&vault), "confirmed")? {
+        return if on_our_keys(main, rec, &a.data)? { Ok(vault) } else { Err(TAKEN.into()) };
+    }
     let p = main.params;
     let (mr, rr) = (main.root(0, 0).map_err(|e| e.to_string())?, rec.root(0, 0).map_err(|e| e.to_string())?);
     let me = payer.verifying_key().to_bytes();
@@ -933,7 +950,13 @@ pub fn enroll(main: &mut Wallet, rec: &mut Wallet, payer: &SigningKey, rpc: &Rpc
     while Instant::now() < deadline {
         match rpc.status(&sig)? {
             Some(Ok(())) => return Ok(vault),
-            Some(Err(e)) => return Err(format!("register failed on chain: {e}")),
+            Some(Err(e)) => {
+                // a register that lost a race to one with other keys: say so, rather than "try again"
+                if let Some(a) = rpc.account(&b58(&vault), "confirmed")? {
+                    if !on_our_keys(main, rec, &a.data)? { return Err(TAKEN.into()); }
+                }
+                return Err(format!("register failed on chain: {e}"));
+            }
             None => std::thread::sleep(Duration::from_millis(250)),
         }
     }
