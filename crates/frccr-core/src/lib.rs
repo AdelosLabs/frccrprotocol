@@ -724,6 +724,11 @@ mod tests {
             Kind::AddDevice { d: 4, root: [5; N] },
             Kind::RevokeDevice { d: 9 },
             Kind::Batch(vec![Kind::Bound { expect: vec![Expect { account: [1; 32], what: 0, min: 0, max: 0 }], inner: Box::new(Kind::Noop) }]),
+            // a bound is top level only: never inside another bound, directly or under its Solo (proofs/ec/Bound.ec)
+            Kind::Bound { expect: vec![Expect { account: [1; 32], what: 0, min: 0, max: 0 }],
+                          inner: Box::new(Kind::Bound { expect: vec![Expect { account: [1; 32], what: 0, min: -9, max: 0 }], inner: Box::new(inv.clone()) }) },
+            Kind::Bound { expect: vec![Expect { account: [1; 32], what: 0, min: 0, max: 0 }],
+                          inner: Box::new(Kind::Solo(Box::new(Kind::Bound { expect: vec![Expect { account: [1; 32], what: 0, min: -9, max: 0 }], inner: Box::new(inv.clone()) }))) },
         ];
         for k in bad { assert_eq!(Action::decode(&base(k).encode()), Err(DecodeError::Kind)); }
     }

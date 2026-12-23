@@ -117,7 +117,7 @@ export const E = { BadParams: 6000, Frozen: 6001, WrongTrack: 6002, NotCurrent: 
   NotAVoteAccount: 6017, FinalityNotProven: 6018, NoSession: 6019, SessionExpired: 6020, SessionCap: 6021,
   SessionReplay: 6022, BadSessionSignature: 6023, NotAlone: 6024, ClaimPending: 6025, NoClaim: 6026, ClaimNotDue: 6027,
   RecoveryExhausted: 6028, HoldBusy: 6029, NotHeld: 6030, NotMature: 6031, Locked: 6032, BadChain: 6033, NoHeir: 6034,
-  HeirNotDue: 6035, OutcomeOutOfBounds: 6036, NoAttemptToSpare: 6037 };
+  HeirNotDue: 6035, OutcomeOutOfBounds: 6036, NoAttemptToSpare: 6037, CallBrokeRule: 6038 };
 
 export class Wallet {
   /**

@@ -121,7 +121,7 @@ enum E {
     BadCredential, NotCommitted, BadAction, DuplicateRequest, RecoveryOnlyRotates, AccountsMismatch, Insufficient,
     NoReentry, NotAVoteAccount, FinalityNotProven, NoSession, SessionExpired, SessionCap, SessionReplay,
     BadSessionSignature, NotAlone, ClaimPending, NoClaim, ClaimNotDue, RecoveryExhausted, HoldBusy, NotHeld, NotMature,
-    Locked, BadChain, NoHeir, HeirNotDue, OutcomeOutOfBounds, NoAttemptToSpare,
+    Locked, BadChain, NoHeir, HeirNotDue, OutcomeOutOfBounds, NoAttemptToSpare, CallBrokeRule,
     // Anchor framework errors
     InstructionFallbackNotFound = 101, InstructionDidNotDeserialize = 102, ConstraintMut = 2000, ConstraintSeeds = 2006,
     AccountDiscriminatorNotFound = 3001, AccountDiscriminatorMismatch = 3002, AccountDidNotDeserialize = 3003,
@@ -605,7 +605,7 @@ fn reveal(accounts: &[AccountView], r: &mut Rd) -> ProgramResult {
     require!(rest.len() >= nv, E::AccountsMismatch);
     let (votes, rem) = rest.split_at(nv);
 
-    let (label, bump, kind) = {
+    let (label, bump, kind, cleared) = {
         let mut d = vault.try_borrow_mut()?;
         let mut v = Vault { d: &mut d };
         v.advance(s);
@@ -647,7 +647,11 @@ fn reveal(accounts: &[AccountView], r: &mut Rd) -> ProgramResult {
         require!(a.request_id == [0; 16] || !recent.chunks_exact(16).any(|x| x == a.request_id), E::DuplicateRequest);
         if track == fr::TRACK_RECOVERY { require!(matches!(strip(&a.kind), fr::Kind::Rotate { .. }), E::RecoveryOnlyRotates); }
         // 4. the guard: inside the policy it executes now, outside it is held
-        let verdict = guard::classify(guard::View(v.g()), &a.kind, track == fr::TRACK_RECOVERY, s, &vault.address().to_bytes());
+        // a bound call whose accounts the guard can follow runs inside the policy, checked after it ran (GUARD.md 8)
+        let cleared = clearance(v.g(), vault, &a.kind, rem);
+        let verdict = guard::classify_with(guard::View(v.g()), &a.kind, track == fr::TRACK_RECOVERY, s, &vault.address().to_bytes(),
+                                           cleared.as_ref().map(|c| c.native));
+        let cleared = if matches!(verdict, guard::Verdict::Execute { .. }) && guard::View(v.g()).active() { cleared } else { None };
         if verdict == guard::Verdict::Hold { let e = v.epoch(); guard::hold(v.gm(), action, s, e).map_err(gerr)?; }
         let digest = fr::flat::h(b"frccr.v2.receipt\0", &[action]);
         trace!("checks + receipt hash");
@@ -681,10 +685,10 @@ fn reveal(accounts: &[AccountView], r: &mut Rd) -> ProgramResult {
                 return Ok(());
             }
         }
-        (label, v.bump(), a.kind)
+        (label, v.bump(), a.kind, cleared)
     }; // the vault's data is released here, before any outside call
     trace!("effects");
-    execute(vault, &label, bump, kind, rem)?;
+    execute(vault, &label, bump, kind, rem, cleared.as_ref())?;
     trace!("payout");
     Ok(())
 }
@@ -698,9 +702,39 @@ fn balance(what: u8, a: &AccountView) -> Result<i128, ProgramError> {
     Ok(u64_at(&d, 64) as i128)
 }
 
+type Head = ([u8; 32], [u8; 32], bool, u64);
+
+/// The accounts a bound action's calls are passed, as the guard reads them (the vault left out: its data is ours and
+/// borrowed). None when some account is missing, which `execute` refuses anyway.
+fn seen_of<'a>(vault: &AccountView, kind: &fr::Kind, rem: &'a [AccountView]) -> Option<(Vec<Head>, Vec<pinocchio::account::Ref<'a, [u8]>>)> {
+    let mut head = Vec::new();
+    let mut data = Vec::new();
+    for (key, writable) in guard::call_accounts(kind) {
+        if key == vault.address().to_bytes() { continue; }
+        let a = rem.iter().find(|a| a.address().to_bytes() == key)?;
+        // SAFETY: the owner is read between instructions, with no outside call in flight
+        let owner = unsafe { a.owner() }.to_bytes();
+        head.push((key, owner, writable, a.lamports()));
+        data.push(a.try_borrow().ok()?);
+    }
+    Some((head, data))
+}
+
+fn seen<'a>(head: &[Head], data: &'a [pinocchio::account::Ref<'a, [u8]>]) -> Vec<guard::Seen<'a>> {
+    head.iter().zip(data).map(|(&(key, owner, writable, lamports), d)| guard::Seen { key, owner, writable, lamports, data: &d[..] }).collect()
+}
+
+/// Clear a bound call's accounts for the precise rule (`guard::snapshot`), or None (the call is held).
+fn clearance(g: &[u8], vault: &AccountView, kind: &fr::Kind, rem: &[AccountView]) -> Option<guard::Cleared> {
+    let fr::Kind::Bound { expect, .. } = kind else { return None };
+    let (head, data) = seen_of(vault, kind, rem)?;
+    guard::snapshot(guard::View(g), &vault.address().to_bytes(), &ID.to_bytes(), expect, &seen(&head, &data))
+}
+
 /// Run an authorized action. Remaining accounts: the action's own, one per expectation of a Bound, then the
-/// instructions sysvar for a Solo (as `programs/frccr` `execute`).
-fn execute(vault: &AccountView, label: &[u8; 32], bump: u8, kind: fr::Kind, rem: &[AccountView]) -> ProgramResult {
+/// instructions sysvar for a Solo (as `programs/frccr` `execute`). `cleared`: what the precise rule checks after.
+fn execute(vault: &AccountView, label: &[u8; 32], bump: u8, kind: fr::Kind, rem: &[AccountView], cleared: Option<&guard::Cleared>) -> ProgramResult {
+    let whole = if cleared.is_some() { Some(kind.clone()) } else { None };
     let (expect, kind) = match kind { fr::Kind::Bound { expect, inner } => (expect, *inner), k => (Vec::new(), k) };
     let (solo, kind) = match kind { fr::Kind::Solo(inner) => (true, *inner), k => (false, k) };
     let rem = if solo {
@@ -761,6 +795,10 @@ fn execute(vault: &AccountView, label: &[u8; 32], bump: u8, kind: fr::Kind, rem:
         let d = balance(e.what, a)? - b;
         require!(d >= e.min as i128 && d <= e.max as i128, E::OutcomeOutOfBounds);
     }
+    if let (Some(c), Some(whole)) = (cleared, whole) {
+        let (head, data) = seen_of(vault, &whole, rem).ok_or(E::CallBrokeRule)?;
+        require!(guard::after(c, &vault.address().to_bytes(), &seen(&head, &data)), E::CallBrokeRule);
+    }
     Ok(())
 }
 
@@ -787,7 +825,7 @@ fn execute_held(accounts: &[AccountView], r: &mut Rd) -> ProgramResult {
         emit(&[&DISC_HELD_EXECUTED, &label, &guard::held_digest(action)]);
         (label, v.bump(), a.kind)
     };
-    execute(vault, &label, bump, kind, rem)
+    execute(vault, &label, bump, kind, rem, None)
 }
 
 /// As `programs/frccr` `veto`: the recovery key's bare veto (main and device keys reveal `Kind::Veto` instead).

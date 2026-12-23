@@ -5,9 +5,9 @@
 //! account grown by `migrate` behaves exactly as before.
 //!
 //! Nothing here reads the clock or the accounts; the programs pass the slot and the account bytes in, which keeps every
-//! function a pure step of the state machine proved in `proofs/easycrypt/HoldVeto.ec`.
+//! function a pure step of the state machine proved in `proofs/ec/HoldVeto.ec`.
 
-use crate::{h, Digest, Expect, Kind, EXPECT_LAMPORTS, N};
+use crate::{h, Digest, Expect, Kind, EXPECT_LAMPORTS, EXPECT_TOKEN, N};
 
 /// Device branches: tracks `TRACK_DEVICE0 ..= TRACK_DEVICE0 + DEVICES - 1`.
 pub const DEVICES: usize = 4;
@@ -191,27 +191,36 @@ fn tightens(g: View, cap: u64, window: u64, hold: u64, d0: u64, allow: &[[u8; 32
 }
 
 /// Walk an action: its outflow, and whether anything in it is never inside the policy.
-fn walk(g: View, k: &Kind, vault: &[u8; 32], bound: Option<u64>, out: &mut u64, never: &mut bool) {
+/// `cleared`: the call cleared `snapshot`, and this many lamports of wrapped SOL may leave with it (section 8).
+fn walk(g: View, k: &Kind, vault: &[u8; 32], bound: Option<u64>, cleared: Option<u64>, out: &mut u64, never: &mut bool) {
     let allowed = |to: &[u8; 32]| { let mut a = g.allow().peekable(); a.peek().is_none() || g.allow().any(|x| x == *to) };
     match k {
         Kind::Transfer { to, lamports } => { *out = out.saturating_add(*lamports); if !allowed(to) { *never = true; } }
         Kind::Tip { lamports } => *out = out.saturating_add(*lamports),
         // a call to another program runs with the account signing, so it can reach whatever the account is the
         // authority of (its tokens, a token account's owner or delegate, authorities it holds elsewhere), which no
-        // lamport count values: under a policy it is always held. A bound still says what it may take, for the window
-        // count when the held action executes (GUARD.md section 8)
-        Kind::Invoke { .. } => { if let Some(b) = bound { *out = out.saturating_add(b); } *never = true }
+        // lamport count values: under a policy it is held, unless `snapshot` cleared every account it is passed and
+        // `after` will check them once it ran. A bound says what it may take, counted now or when the held action
+        // executes (GUARD.md section 8)
+        Kind::Invoke { .. } => {
+            if let Some(b) = bound { *out = out.saturating_add(b); }
+            if cleared.is_none() { *never = true; }
+        }
         Kind::SessionGrant { cap, .. } | Kind::SessionGrantFalcon { cap, .. } | Kind::SessionGrantWots { cap, .. } => *out = out.saturating_add(*cap),
         Kind::SessionRevoke | Kind::Noop | Kind::RevokeDevice { .. } | Kind::Veto => {}
         Kind::SetPolicy { cap, window, hold, d0, allow, off } => if !tightens(g, *cap, *window, *hold, *d0, allow, *off) { *never = true },
         Kind::Rotate { .. } | Kind::SetGuardians { .. } | Kind::SetDuress { .. } | Kind::SetHeir { .. } | Kind::AddDevice { .. } => *never = true,
-        Kind::Batch(items) => for it in items { walk(g, it, vault, bound, out, never) },
-        Kind::Solo(inner) => walk(g, inner, vault, bound, out, never),
-        // an Invoke counts once at the bound's worst case, however many the inner action holds
+        Kind::Batch(items) => for it in items { walk(g, it, vault, bound, cleared, out, never) },
+        Kind::Solo(inner) => walk(g, inner, vault, bound, cleared, out, never),
+        // an Invoke counts once at the bound's worst case, however many the inner action holds; a cleared call's
+        // worst case adds the wrapped SOL its bound lets go
         Kind::Bound { expect, inner } => {
-            let b = bound_out(expect, vault);
+            let b = match cleared {
+                Some(w) => Some(bound_out(expect, vault).unwrap_or(0).saturating_add(w)),
+                None => bound_out(expect, vault),
+            };
             let mut inner_out = 0u64;
-            walk(g, inner, vault, b, &mut inner_out, never);
+            walk(g, inner, vault, b, cleared, &mut inner_out, never);
             *out = out.saturating_add(match b { Some(b) if contains_invoke(inner) => inner_out.max(b), _ => inner_out });
         }
     }
@@ -234,20 +243,142 @@ fn window_now(g: View, slot: u64) -> (u64, u64) {
 /// The lamports an action can take out of the account, as the policy counts them.
 pub fn outflow(g: View, kind: &Kind, vault: &[u8; 32]) -> u64 {
     let (mut out, mut never) = (0u64, false);
-    walk(g, kind, vault, None, &mut out, &mut never);
+    walk(g, kind, vault, None, None, &mut out, &mut never);
     out
 }
 
 /// Decide what a revealed action does. `recovery` is true on the recovery track, whose rotations already waited.
 pub fn classify(g: View, kind: &Kind, recovery: bool, slot: u64, vault: &[u8; 32]) -> Verdict {
+    classify_with(g, kind, recovery, slot, vault, None)
+}
+
+/// `classify`, for an action whose calls `snapshot` cleared (`cleared`: its `Cleared::native`). A clearance counts
+/// only for a top-level `Bound` on an unlocked account; anywhere else the calls are held as by `classify`.
+pub fn classify_with(g: View, kind: &Kind, recovery: bool, slot: u64, vault: &[u8; 32], cleared: Option<u64>) -> Verdict {
     if recovery { return Verdict::Execute { out: 0 }; }
     if !g.active() && !g.locked() { return Verdict::Execute { out: 0 }; }
+    let cleared = cleared.filter(|_| !g.locked() && matches!(kind, Kind::Bound { .. }));
     let (mut out, mut never) = (0u64, false);
-    walk(g, kind, vault, None, &mut out, &mut never);
+    walk(g, kind, vault, None, cleared, &mut out, &mut never);
     if g.locked() { return if out > 0 || never { Verdict::Hold } else { Verdict::Execute { out: 0 } }; }
     if never { return Verdict::Hold; }
     let (_, spent) = window_now(g, slot);
     if spent.saturating_add(out) > g.cap() { Verdict::Hold } else { Verdict::Execute { out } }
+}
+
+// ---------------------------------------------------------------- the precise call rule (GUARD.md section 8)
+
+pub const TOKEN_PROGRAM: [u8; 32] = [6, 221, 246, 225, 215, 101, 161, 147, 217, 203, 225, 70, 206, 235, 121, 172, 28, 180, 133, 237, 95, 91, 55, 145, 58, 140, 245, 133, 126, 255, 0, 169];
+pub const TOKEN_2022_PROGRAM: [u8; 32] = [6, 221, 246, 225, 238, 117, 143, 222, 24, 66, 93, 188, 228, 108, 205, 218, 182, 26, 252, 77, 131, 185, 13, 39, 254, 189, 249, 40, 216, 161, 139, 252];
+pub const SYSTEM_PROGRAM: [u8; 32] = [0; 32];
+/// The wrapped SOL mint, So11111111111111111111111111111111111111112.
+pub const NATIVE_MINT: [u8; 32] = [6, 155, 136, 87, 254, 171, 129, 132, 251, 104, 127, 99, 70, 24, 192, 53, 218, 196, 57, 220, 26, 235, 59, 85, 152, 160, 240, 0, 0, 0, 0, 1];
+pub const TAG_SNAP: &[u8] = b"frccr.v3.snap\0";
+/// A token account: mint 0..32, owner 32..64, amount 64..72, delegate (COption) 72..108, close authority 129..165.
+const TOKEN_ACCOUNT_LEN: usize = 165;
+
+/// One account a call is passed, as the program reads it, before or after the call.
+#[derive(Clone, Copy)]
+pub struct Seen<'a> { pub key: [u8; 32], pub owner: [u8; 32], pub writable: bool, pub lamports: u64, pub data: &'a [u8] }
+
+/// What `snapshot` keeps of an account a cleared call is passed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Snap {
+    /// A token account holding the vault's key: after the call it keeps every byte but its amount (`rest`), the
+    /// amount does not fall (wrapped SOL: by at most `drop`), and neither do the lamports beyond a wrapped amount.
+    Held { key: [u8; 32], rest: Digest, amt: u64, base: u64, nat: bool, drop: u64 },
+    /// A writable account the vault holds no authority of: if the call puts it under the vault's key, it must come clean.
+    Free { key: [u8; 32] },
+}
+
+impl Snap { fn key(&self) -> &[u8; 32] { match self { Snap::Held { key, .. } | Snap::Free { key } => key } } }
+
+/// A call that may run inside the policy: what to check after it, and the wrapped SOL it may spend.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Cleared { pub snaps: Vec<Snap>, pub native: u64 }
+
+fn holds_key(d: &[u8], k: &[u8; 32]) -> bool { d.len() >= 32 && d.windows(32).any(|w| w == k) }
+fn is_token(owner: &[u8; 32]) -> bool { *owner == TOKEN_PROGRAM || *owner == TOKEN_2022_PROGRAM }
+/// A token account and nothing else: not a mint, not a multisig (Token-2022 marks an extended account with 2 at 165).
+fn plain_account(owner: &[u8; 32], d: &[u8]) -> bool {
+    is_token(owner) && (d.len() == TOKEN_ACCOUNT_LEN || (*owner == TOKEN_2022_PROGRAM && d.len() > TOKEN_ACCOUNT_LEN && d[TOKEN_ACCOUNT_LEN] == 2))
+}
+fn rest_of(s: &Seen) -> Digest { h(TAG_SNAP, &[&s.owner, &s.data[..64], &s.data[72..]]) }
+
+/// Clear the accounts of a policy-bound call (`seen`: every account its Invokes are passed, in any order, the vault
+/// included), or say it must be held (None).
+///
+/// It is held when an account other than a plain token account holds the vault's key (a mint, a multisig, a nonce, a
+/// program's own account: an authority the guard cannot follow), or when a writable account is owned by a program
+/// that is neither System, SPL Token, Token-2022, FR-CCR (`program`) nor on the allow list. Putting a program on the
+/// allow list states that it recognises the vault's signature only through keys stored in accounts it is passed. A
+/// writable wrapped SOL account of the vault's needs an `EXPECT_TOKEN` bound on it: its first one's `min` is what it
+/// may lose, counted against the window as lamports. Proved as `CallIn` in `proofs/ec/HoldVeto.ec`.
+pub fn snapshot(g: View, vault: &[u8; 32], program: &[u8; 32], expect: &[Expect], seen: &[Seen]) -> Option<Cleared> {
+    if !g.active() || g.locked() { return None; }
+    let mut snaps: Vec<Snap> = Vec::new();
+    let mut native = 0u64;
+    for (q, s) in seen.iter().enumerate() {
+        if s.key == *vault || snaps.iter().any(|x| x.key() == &s.key) { continue; }
+        let writable = seen.iter().any(|t| t.key == s.key && t.writable);
+        if q != seen.iter().position(|t| t.key == s.key).unwrap_or(q) { continue; }
+        if holds_key(s.data, vault) {
+            if !plain_account(&s.owner, s.data) { return None; }
+            if !writable { continue; } // the runtime keeps a read-only account as it is
+            let nat = s.data[..32] == NATIVE_MINT;
+            let amt = u64_at(s.data, 64);
+            let drop = if nat {
+                expect.iter().find(|e| e.account == s.key && e.what == EXPECT_TOKEN)?.min.min(0).unsigned_abs()
+            } else { 0 };
+            native = native.checked_add(drop)?;
+            let base = if nat { s.lamports.checked_sub(amt)? } else { s.lamports };
+            snaps.push(Snap::Held { key: s.key, rest: rest_of(s), amt, base, nat, drop });
+            continue;
+        }
+        if !writable { continue; }
+        let allowed = g.allow().any(|a| a == s.owner);
+        if !(is_token(&s.owner) || s.owner == SYSTEM_PROGRAM || s.owner == *program || allowed) { return None; }
+        snaps.push(Snap::Free { key: s.key });
+    }
+    Some(Cleared { snaps, native })
+}
+
+/// The accounts a top-level `Bound`'s calls are passed, as (key, writable), for `snapshot` and `after`. Empty for any
+/// other action, which `classify` then holds as before.
+pub fn call_accounts(kind: &Kind) -> Vec<([u8; 32], bool)> {
+    fn go(k: &Kind, out: &mut Vec<([u8; 32], bool)>) {
+        match k {
+            Kind::Invoke { metas, .. } => out.extend(metas.iter().map(|m| (m.pubkey, m.is_writable))),
+            Kind::Batch(items) => for it in items { go(it, out) },
+            Kind::Solo(inner) => go(inner, out),
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    if let Kind::Bound { inner, .. } = kind { if contains_invoke(inner) { go(inner, &mut out); } }
+    out
+}
+
+/// After a cleared call: does every account keep what `snapshot` asked of it? (`seen`: the same accounts, read now.)
+pub fn after(c: &Cleared, vault: &[u8; 32], seen: &[Seen]) -> bool {
+    c.snaps.iter().all(|snap| {
+        let Some(s) = seen.iter().find(|s| s.key == *snap.key()) else { return false };
+        match snap {
+            Snap::Held { rest, amt, base, nat, drop, .. } => {
+                if !plain_account(&s.owner, s.data) || rest_of(s) != *rest { return false; }
+                let now = u64_at(s.data, 64);
+                let floor = if *nat { amt.saturating_sub(*drop) } else { *amt };
+                let left = if *nat { s.lamports.checked_sub(now) } else { Some(s.lamports) };
+                now >= floor && left.is_some_and(|l| l >= *base)
+            }
+            // an account the call hands to the vault carries no delegate and no close authority but the vault's
+            Snap::Free { .. } => {
+                if !(is_token(&s.owner) && s.data.len() >= TOKEN_ACCOUNT_LEN && s.data[32..64] == *vault) { return true; }
+                plain_account(&s.owner, s.data) && u32_at(s.data, 72) == 0
+                    && (u32_at(s.data, 129) == 0 || s.data[133..165] == *vault)
+            }
+        }
+    })
 }
 
 /// Count `out` lamports against the window (an action that executes, held or not).
@@ -602,6 +733,118 @@ mod tests {
         locked[O_LOCK] = 1;
         assert_eq!(classify(View(&locked), &bound(0), false, 1, &VAULT), Verdict::Hold);
         assert_eq!(classify(View(&vec![0u8; LEN]), &bound(-80), false, 1, &VAULT), Verdict::Execute { out: 0 });
+    }
+
+    // ---- the precise call rule (section 8; `CallIn` in proofs/ec/HoldVeto.ec)
+
+    const AMM: [u8; 32] = [9; 32];
+    const POOL_AUTH: [u8; 32] = [8; 32];
+    const MINT: [u8; 32] = [5; 32];
+
+    fn token_account(mint: [u8; 32], owner: [u8; 32], amount: u64) -> Vec<u8> {
+        let mut d = vec![0u8; 165];
+        d[..32].copy_from_slice(&mint);
+        d[32..64].copy_from_slice(&owner);
+        d[64..72].copy_from_slice(&amount.to_le_bytes());
+        d[108] = 1; // initialized
+        d
+    }
+    fn allowing(cap: u64, allow: Vec<[u8; 32]>) -> Vec<u8> {
+        let mut d = vec![0u8; LEN];
+        apply(&mut d, &Kind::SetPolicy { cap, window: 50, hold: 20, d0: 0, allow, off: false }).unwrap();
+        d
+    }
+    fn seen<'a>(key: u8, owner: [u8; 32], writable: bool, lamports: u64, data: &'a [u8]) -> Seen<'a> {
+        Seen { key: [key; 32], owner, writable, lamports, data }
+    }
+    const RENT: u64 = 2_039_280;
+
+    /// A swap's accounts: the vault's wrapped SOL in (10), its token account out (11), the pool's two vaults (12, 13)
+    /// and its state (14, owned by AMM), plus the vault itself.
+    fn swap_accounts<'a>(wsol: &'a [u8], tok: &'a [u8], pv0: &'a [u8], pv1: &'a [u8], state: &'a [u8], wsol_amt: u64) -> Vec<Seen<'a>> {
+        vec![Seen { key: VAULT, owner: [4; 32], writable: true, lamports: 9_000_000, data: &[] },
+             seen(10, TOKEN_PROGRAM, true, RENT + wsol_amt, wsol), seen(11, TOKEN_PROGRAM, true, RENT, tok),
+             seen(12, TOKEN_PROGRAM, true, RENT, pv0), seen(13, TOKEN_PROGRAM, true, RENT, pv1), seen(14, AMM, true, 1, state)]
+    }
+    fn swap_bound(min: i64) -> Kind {
+        Kind::Bound { expect: vec![Expect { account: [10; 32], what: EXPECT_TOKEN, min, max: 0 }],
+                      inner: Box::new(Kind::Invoke { program: AMM, metas: vec![], data: vec![] }) }
+    }
+
+    #[test]
+    fn a_cleared_swap_runs_inside_the_policy_and_counts_its_wrapped_sol() {
+        let g = allowing(5_000_000, vec![AMM]);
+        let (wsol, tok) = (token_account(NATIVE_MINT, VAULT, 3_000_000), token_account(MINT, VAULT, 0));
+        let (pv0, pv1, state) = (token_account(NATIVE_MINT, POOL_AUTH, 1 << 40), token_account(MINT, POOL_AUTH, 1 << 40), vec![1u8; 600]);
+        let acc = swap_accounts(&wsol, &tok, &pv0, &pv1, &state, 3_000_000);
+        let c = snapshot(View(&g), &VAULT, &[4; 32], &[Expect { account: [10; 32], what: EXPECT_TOKEN, min: -1_000_000, max: 0 }], &acc).unwrap();
+        assert_eq!(c.native, 1_000_000);
+        assert_eq!(classify_with(View(&g), &swap_bound(-1_000_000), false, 1, &VAULT, Some(c.native)), Verdict::Execute { out: 1_000_000 });
+        // over the cap it is held, and without a clearance it is held as before
+        assert_eq!(classify_with(View(&g), &swap_bound(-9_000_000), false, 1, &VAULT, Some(9_000_000)), Verdict::Hold);
+        assert_eq!(classify(View(&g), &swap_bound(-1_000_000), false, 1, &VAULT), Verdict::Hold);
+        // the swap as it should land: 1,000,000 wrapped SOL out, tokens in, the pool's accounts move freely
+        let (wsol2, tok2) = (token_account(NATIVE_MINT, VAULT, 2_000_000), token_account(MINT, VAULT, 777));
+        let (pv0b, pv1b, state2) = (token_account(NATIVE_MINT, POOL_AUTH, (1 << 40) + 1_000_000), token_account(MINT, POOL_AUTH, (1 << 40) - 777), vec![2u8; 600]);
+        assert!(after(&c, &VAULT, &swap_accounts(&wsol2, &tok2, &pv0b, &pv1b, &state2, 2_000_000)));
+        // more wrapped SOL than the bound lets go
+        let wsol3 = token_account(NATIVE_MINT, VAULT, 1_999_999);
+        assert!(!after(&c, &VAULT, &swap_accounts(&wsol3, &tok2, &pv0b, &pv1b, &state2, 1_999_999)));
+        // the token account's amount falls, or it gets a delegate, or it is closed
+        let tok_fell = token_account(MINT, VAULT, 0);
+        let mut tok_delegated = token_account(MINT, VAULT, 777); tok_delegated[72] = 1; tok_delegated[76..108].copy_from_slice(&[3; 32]);
+        for t in [&tok_delegated[..], &[][..]] {
+            assert!(!after(&c, &VAULT, &swap_accounts(&wsol2, t, &pv0b, &pv1b, &state2, 2_000_000)));
+        }
+        let c2 = snapshot(View(&g), &VAULT, &[4; 32], &[Expect { account: [10; 32], what: EXPECT_TOKEN, min: -1_000_000, max: 0 }],
+                          &swap_accounts(&wsol, &token_account(MINT, VAULT, 50), &pv0, &pv1, &state, 3_000_000)).unwrap();
+        assert!(!after(&c2, &VAULT, &swap_accounts(&wsol2, &tok_fell, &pv0b, &pv1b, &state2, 2_000_000)));
+    }
+
+    #[test]
+    fn calls_the_snapshot_cannot_follow_are_held() {
+        let ex = [Expect { account: [10; 32], what: EXPECT_TOKEN, min: -1_000_000, max: 0 }];
+        let (wsol, tok) = (token_account(NATIVE_MINT, VAULT, 3_000_000), token_account(MINT, VAULT, 0));
+        let (pv0, pv1, state) = (token_account(NATIVE_MINT, POOL_AUTH, 1 << 40), token_account(MINT, POOL_AUTH, 1 << 40), vec![1u8; 600]);
+        let acc = swap_accounts(&wsol, &tok, &pv0, &pv1, &state, 3_000_000);
+        // the pool's program is not on the allow list, or no policy at all, or locked
+        assert_eq!(snapshot(View(&allowing(5_000_000, vec![])), &VAULT, &[4; 32], &ex, &acc), None);
+        assert_eq!(snapshot(View(&vec![0u8; LEN]), &VAULT, &[4; 32], &ex, &acc), None);
+        let mut locked = allowing(5_000_000, vec![AMM]); locked[O_LOCK] = 1;
+        assert_eq!(snapshot(View(&locked), &VAULT, &[4; 32], &ex, &acc), None);
+        assert_eq!(classify_with(View(&locked), &swap_bound(-1), false, 1, &VAULT, Some(1)), Verdict::Hold);
+        let g = allowing(5_000_000, vec![AMM]);
+        // the vault's wrapped SOL with no bound on it
+        assert_eq!(snapshot(View(&g), &VAULT, &[4; 32], &[], &acc), None);
+        // the vault's key in a mint (as mint authority), in a System account (a nonce), in the allowed program's state
+        let mut mint = vec![0u8; 82]; mint[0] = 1; mint[4..36].copy_from_slice(&VAULT);
+        let mut nonce = vec![0u8; 80]; nonce[8..40].copy_from_slice(&VAULT);
+        let mut st = vec![1u8; 600]; st[100..132].copy_from_slice(&VAULT);
+        for extra in [seen(20, TOKEN_PROGRAM, false, RENT, &mint), seen(21, SYSTEM_PROGRAM, true, RENT, &nonce), seen(22, AMM, false, 1, &st)] {
+            let mut a = acc.clone(); a.push(extra);
+            assert_eq!(snapshot(View(&g), &VAULT, &[4; 32], &ex, &a), None);
+        }
+        // a call outside a top-level bound gets no clearance
+        let bare = Kind::Invoke { program: AMM, metas: vec![], data: vec![] };
+        assert_eq!(classify_with(View(&g), &bare, false, 1, &VAULT, Some(0)), Verdict::Hold);
+    }
+
+    #[test]
+    fn an_account_handed_to_the_vault_must_come_clean() {
+        let g = allowing(5_000_000, vec![AMM]);
+        let empty: [u8; 0] = [];
+        let acc = vec![seen(30, SYSTEM_PROGRAM, true, 0, &empty)];
+        let c = snapshot(View(&g), &VAULT, &[4; 32], &[], &acc).unwrap();
+        let clean = token_account(MINT, VAULT, 5);
+        assert!(after(&c, &VAULT, &[seen(30, TOKEN_PROGRAM, true, RENT, &clean)]));
+        let mut delegated = clean.clone(); delegated[72] = 1; delegated[76..108].copy_from_slice(&[3; 32]);
+        let mut closable = clean.clone(); closable[129] = 1; closable[133..165].copy_from_slice(&[3; 32]);
+        let mut closable_by_vault = clean.clone(); closable_by_vault[129] = 1; closable_by_vault[133..165].copy_from_slice(&VAULT);
+        assert!(!after(&c, &VAULT, &[seen(30, TOKEN_PROGRAM, true, RENT, &delegated)]));
+        assert!(!after(&c, &VAULT, &[seen(30, TOKEN_PROGRAM, true, RENT, &closable)]));
+        assert!(after(&c, &VAULT, &[seen(30, TOKEN_PROGRAM, true, RENT, &closable_by_vault)]));
+        // an account the check expects that is missing afterwards fails it
+        assert!(!after(&c, &VAULT, &[]));
     }
 
     #[test]

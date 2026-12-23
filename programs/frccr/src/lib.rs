@@ -132,7 +132,7 @@ pub mod frccr {
         let nv = n_vote as usize;
         require!(ctx.remaining_accounts.len() >= nv, E::AccountsMismatch);
         let (votes, rem) = ctx.remaining_accounts.split_at(nv);
-        let (label, bump, kind) = {
+        let (label, bump, kind, cleared) = {
             let v = &mut ctx.accounts.vault;
             v.advance(slot);
             v.require_current(track, i, j)?;
@@ -166,7 +166,11 @@ pub mod frccr {
             require!(!v.recent.contains(&a.request_id) || a.request_id == [0; 16], E::DuplicateRequest);
             if track == fr::TRACK_RECOVERY { require!(matches!(strip(&a.kind), fr::Kind::Rotate { .. }), E::RecoveryOnlyRotates); }
             // 4. the guard: inside the policy it executes now, outside it is held
-            let verdict = guard::classify(guard::View(&v.guard), &a.kind, track == fr::TRACK_RECOVERY, slot, &vault_key.to_bytes());
+            // a bound call whose accounts the guard can follow runs inside the policy, checked after it ran (GUARD.md 8)
+            let cleared = clearance(&v.guard, &vault_key, &a.kind, rem);
+            let verdict = guard::classify_with(guard::View(&v.guard), &a.kind, track == fr::TRACK_RECOVERY, slot, &vault_key.to_bytes(),
+                                               cleared.as_ref().map(|c| c.native));
+            let cleared = if matches!(verdict, guard::Verdict::Execute { .. }) && guard::View(&v.guard).active() { cleared } else { None };
             if verdict == guard::Verdict::Hold { let e = v.epoch; guard::hold(&mut v.guard, &action, slot, e).map_err(gerr)?; }
             let digest = fr::h(b"frccr.v2.receipt\0", &[&action]);
             emit!(Authorized { label: v.label, epoch: v.epoch, track, i, j, action_digest: digest });
@@ -197,10 +201,10 @@ pub mod frccr {
                 msg!("frccr: held cell {} attempt {} track {} until slot {}", i, j, track, mature);
                 return Ok(());
             }
-            (v.label, v.bump, a.kind)
+            (v.label, v.bump, a.kind, cleared)
         };
         msg!("frccr: executed cell {} attempt {} track {}", i, j, track);
-        execute(&ctx.accounts.vault.to_account_info(), &vault_key, &label, bump, kind, rem)
+        execute(&ctx.accounts.vault.to_account_info(), &vault_key, &label, bump, kind, rem, cleared.as_ref())
     }
 
     /// Execute the held action once its hold is over and nobody vetoed it. Permissionless: `action` must be the bytes
@@ -223,7 +227,7 @@ pub mod frccr {
             emit!(HeldExecuted { label: v.label, digest: guard::held_digest(&action) });
             (v.label, v.bump, a.kind)
         };
-        execute(&ctx.accounts.vault.to_account_info(), &vault_key, &label, bump, kind, ctx.remaining_accounts)
+        execute(&ctx.accounts.vault.to_account_info(), &vault_key, &label, bump, kind, ctx.remaining_accounts, None)
     }
 
     /// Fast path: the current session key moves lamports in one transaction, within its cap and before it expires.
@@ -480,10 +484,36 @@ fn balance(what: u8, a: &AccountInfo) -> Result<i128> {
     Ok(u64::from_le_bytes(d[64..72].try_into().unwrap()) as i128)
 }
 
+/// The accounts a bound action's calls are passed, as the guard reads them (the vault left out: its data is FR-CCR's).
+/// None when some account is missing, which `execute` refuses anyway.
+fn seen_of<'a>(vault_key: &Pubkey, kind: &fr::Kind, rem: &'a [AccountInfo]) -> Option<(Vec<([u8; 32], [u8; 32], bool, u64)>, Vec<core::cell::Ref<'a, &'a mut [u8]>>)> {
+    let mut head = Vec::new();
+    let mut data = Vec::new();
+    for (key, writable) in guard::call_accounts(kind) {
+        if key == vault_key.to_bytes() { continue; }
+        let a = rem.iter().find(|a| a.key.to_bytes() == key)?;
+        head.push((key, a.owner.to_bytes(), writable, a.lamports()));
+        data.push(a.try_borrow_data().ok()?);
+    }
+    Some((head, data))
+}
+
+fn seen<'a>(head: &[([u8; 32], [u8; 32], bool, u64)], data: &'a [core::cell::Ref<'a, &'a mut [u8]>]) -> Vec<guard::Seen<'a>> {
+    head.iter().zip(data).map(|(&(key, owner, writable, lamports), d)| guard::Seen { key, owner, writable, lamports, data: &d[..] }).collect()
+}
+
+/// Clear a bound call's accounts for the precise rule (`guard::snapshot`), or None (the call is held).
+fn clearance(g: &[u8], vault_key: &Pubkey, kind: &fr::Kind, rem: &[AccountInfo]) -> Option<guard::Cleared> {
+    let fr::Kind::Bound { expect, .. } = kind else { return None };
+    let (head, data) = seen_of(vault_key, kind, rem)?;
+    guard::snapshot(guard::View(g), &vault_key.to_bytes(), &crate::ID.to_bytes(), expect, &seen(&head, &data))
+}
+
 /// Run an authorized action. Remaining accounts, in order: the action's own, then one per expectation of a Bound,
-/// then the instructions sysvar for a Solo.
+/// then the instructions sysvar for a Solo. `cleared`: what the precise rule checks once the calls ran.
 fn execute<'info>(vault_info: &AccountInfo<'info>, vault_key: &Pubkey, label: &[u8; 32], bump: u8, kind: fr::Kind,
-                  rem: &[AccountInfo<'info>]) -> Result<()> {
+                  rem: &[AccountInfo<'info>], cleared: Option<&guard::Cleared>) -> Result<()> {
+    let whole = kind.clone();
     let (expect, kind) = match kind { fr::Kind::Bound { expect, inner } => (expect, *inner), k => (Vec::new(), k) };
     let (solo, kind) = match kind { fr::Kind::Solo(inner) => (true, *inner), k => (false, k) };
     let rem = if solo {
@@ -548,6 +578,10 @@ fn execute<'info>(vault_info: &AccountInfo<'info>, vault_key: &Pubkey, label: &[
     for ((e, a), b) in expect.iter().zip(watch).zip(before) {
         let d = balance(e.what, a)? - b;
         require!(d >= e.min as i128 && d <= e.max as i128, E::OutcomeOutOfBounds);
+    }
+    if let Some(c) = cleared {
+        let (head, data) = seen_of(vault_key, &whole, rem).ok_or(error!(E::CallBrokeRule))?;
+        require!(guard::after(c, &vault_key.to_bytes(), &seen(&head, &data)), E::CallBrokeRule);
     }
     Ok(())
 }
@@ -897,6 +931,7 @@ pub enum E {
     #[msg("the heir's wait is not over")] HeirNotDue,
     #[msg("a balance changed outside the range the action committed to")] OutcomeOutOfBounds,
     #[msg("this key has no attempt to spare for a veto")] NoAttemptToSpare,
+    #[msg("a call changed an account the vault controls beyond what the guard allows")] CallBrokeRule,
 }
 
 #[cfg(test)]

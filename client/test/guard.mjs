@@ -4,7 +4,7 @@
 //   recovery wait the heir tests need (CLUSTER=solana-edgenet gives real waits: G1 to G5 pass, G6 is refused)
 //   RPC=<devnet> PAYER=~/.config/solana/id.json FUND=0.5 node test/guard.mjs   devnet has no airdrops: pay from a key
 import fs from 'node:fs';
-import { createSolanaRpc, createKeyPairSignerFromBytes, generateKeyPairSigner, lamports } from '@solana/kit';
+import { createSolanaRpc, createKeyPairSignerFromBytes, generateKeyPairSigner, lamports, AccountRole } from '@solana/kit';
 import { getTransferSolInstruction } from './system.mjs';
 import { sha256 } from '@noble/hashes/sha2';
 import { randomBytes } from 'node:crypto';
@@ -286,18 +286,89 @@ async function main() {
     check('G9f the session cap holds', errCode(over) === E.SessionCap);
   }
 
-  // G11: under a policy every call to another program is held, even one bound on the vault's lamports with a zero
-  // minimum, which the policy counts as taking nothing (GUARD.md section 8)
+  // G11 and G12: the precise call rule (GUARD.md section 8). A bound call runs inside the policy when the guard can follow
+  // every account it is passed, and is checked after it ran; anything else is held as before.
+  const TOKEN = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA', WSOL = 'So11111111111111111111111111111111111111112';
+  const MEMO = 'MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr';
+  const u64 = (n) => { const b = new Uint8Array(8); new DataView(b.buffer).setBigUint64(0, BigInt(n), true); return b; };
+  const cat = (...p) => { const o = new Uint8Array(p.reduce((n, x) => n + x.length, 0)); let k = 0; for (const x of p) { o.set(x, k); k += x.length; } return o; };
+  const signerMeta = (s) => ({ address: s.address, role: AccountRole.WRITABLE_SIGNER, signer: s });
+  const createAccount = (payer, acct, lam, space, owner) => ({ programAddress: '11111111111111111111111111111111',
+    accounts: [signerMeta(payer), signerMeta(acct)], data: cat(new Uint8Array([0, 0, 0, 0]), u64(lam), u64(space), F.addrBytes(owner)) });
+  const tokenIx = (accounts, data) => ({ programAddress: TOKEN, accounts, data });
+  const W = (a) => ({ address: a, role: AccountRole.WRITABLE });
+  const R = (a) => ({ address: a, role: AccountRole.READONLY });
+  const RENT_TA = 2_039_280n, RENT_MINT = 1_461_600n;
+  /** A token account of `mint` held by `owner`, with `extra` lamports on top of rent (wrapped SOL: its amount). */
+  async function tokenAccount(payer, mint, owner, extra = 0n) {
+    const t = await generateKeyPairSigner();
+    const r = await send(rpc, payer, [createAccount(payer, t, RENT_TA + extra, 165, TOKEN),
+      tokenIx([W(t.address), R(mint)], cat(new Uint8Array([18]), F.addrBytes(owner)))]);
+    if (!r.ok) throw new Error('token account: ' + r.err);
+    return t.address;
+  }
+  async function newMint(payer) {
+    const m = await generateKeyPairSigner();
+    const r = await send(rpc, payer, [createAccount(payer, m, RENT_MINT, 82, TOKEN),
+      tokenIx([W(m.address)], cat(new Uint8Array([20, 0]), F.addrBytes(payer.address), new Uint8Array([0])))]);
+    if (!r.ok) throw new Error('mint: ' + r.err);
+    return m.address;
+  }
+  const amountOf = async (a) => {
+    const { value } = await rpc.getAccountInfo(a, { commitment: 'confirmed', encoding: 'base64' }).send();
+    return value ? Buffer.from(value.data[0], 'base64').readBigUInt64LE(64) : null;
+  };
+  const meta = (addr, w, s = false) => ({ pubkey: F.addrBytes(addr), address: addr, isSigner: s, isWritable: w });
+  const tokenCall = (metas, data) => ({ type: 'invoke', program: F.addrBytes(TOKEN), programAddress: TOKEN, metas, data });
+  const onToken = (acct, min, max = 0n) => ({ account: F.addrBytes(acct), address: acct, what: 1, min, max });
+
   if (want('G11')) {
     const a = await newAccount(payer);
     await a.main.run({ requestId: rid(), kind: { type: 'set_policy', cap: 100_000_000n, window: 5000n, hold: 400n } });
-    const memo = 'MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr';
-    const call = { type: 'invoke', program: F.addrBytes(memo), programAddress: memo,
-      metas: [{ pubkey: F.addrBytes(a.vault), address: a.vault, isSigner: true, isWritable: false }], data: new TextEncoder().encode('held') };
-    const bound = { type: 'bound', expect: [{ account: F.addrBytes(a.vault), address: a.vault, what: 0, min: 0n, max: 0n }], inner: call };
-    const h = await runTau(a.main, bound);
-    const g = (await state(a.vault)).guard;
-    check('G11 a bound call to another program is held under a policy, not run', h.r.done && g.held !== null && F.eq(g.held.digest, F.heldDigest(h.tau)),
+    const zero = [{ account: F.addrBytes(a.vault), address: a.vault, what: 0, min: 0n, max: 0n }];
+    const memo = (metas) => ({ type: 'bound', expect: zero, inner: { type: 'invoke', program: F.addrBytes(MEMO), programAddress: MEMO,
+      metas: [meta(a.vault, false, true), ...metas], data: new TextEncoder().encode('frccr') } });
+    // a call passed nothing but the vault can change nothing: it runs now
+    const ran = await runTau(a.main, memo([]));
+    let g = (await state(a.vault)).guard;
+    check('G11a a bound call passed only the vault runs inside the policy', ran.r.done && g.held === null, ran.r.log?.join('>'));
+    // a writable account of a program that is not on the allow list: the guard cannot follow it, so it is held
+    const votes = await rpc.getVoteAccounts({ commitment: 'confirmed' }).send();
+    const vote = votes.current[0]?.votePubkey;
+    const h = await runTau(a.main, memo([meta(vote, true)]));
+    g = (await state(a.vault)).guard;
+    check('G11b a call given a writable account of an unlisted program is held, not run', h.r.done && g.held !== null && F.eq(g.held.digest, F.heldDigest(h.tau)),
+      h.r.log?.join('>'));
+  }
+
+  if (want('G12')) {
+    const a = await newAccount(payer);
+    await a.main.run({ requestId: rid(), kind: { type: 'set_policy', cap: 100_000_000n, window: 5000n, hold: 400n } });
+    const ws = await tokenAccount(payer, WSOL, a.vault, 20_000_000n);   // the vault's wrapped SOL
+    const sink = await tokenAccount(payer, WSOL, await fresh());         // someone else's
+    const send5 = (n) => ({ type: 'bound', expect: [onToken(ws, -5_000_000n)],
+      inner: tokenCall([meta(ws, true), meta(sink, true), meta(a.vault, false, true)], cat(new Uint8Array([3]), u64(n))) });
+    const s0 = (await state(a.vault)).guard;
+    const r1 = await runTau(a.main, send5(5_000_000n));
+    let s = (await state(a.vault)).guard;
+    check('G12a a wrapped SOL payment inside its bound runs at once, charged to the window', r1.r.done && s.held === null
+      && (await amountOf(sink)) === 5_000_000n && s.winSpent - s0.winSpent === 5_000_000n, `spent ${s.winSpent - s0.winSpent}`);
+    const over = await revealError(a.main, send5(6_000_000n));
+    check('G12b more wrapped SOL than the bound lets go reverts', over === E.OutcomeOutOfBounds && (await amountOf(sink)) === 5_000_000n, String(over));
+    // a token the vault holds: a call may add to it, never take from it or hand it to someone else
+    const mint = await newMint(payer);
+    const tok = await tokenAccount(payer, mint, a.vault), theirs = await tokenAccount(payer, mint, await fresh());
+    const m = await send(rpc, payer, [tokenIx([W(mint), W(tok), { address: payer.address, role: AccountRole.READONLY_SIGNER, signer: payer }], cat(new Uint8Array([7]), u64(1000)))]);
+    const tokBound = (data, metas) => ({ type: 'bound', expect: [onToken(ws, 0n)], inner: tokenCall(metas, data) });
+    const take = await revealError(a.main, tokBound(cat(new Uint8Array([3]), u64(100)), [meta(tok, true), meta(theirs, true), meta(a.vault, false, true)]));
+    check('G12c a call that takes a token the vault holds reverts', m.ok && take === E.CallBrokeRule && (await amountOf(tok)) === 1000n, String(take));
+    const approve = await revealError(a.main, tokBound(cat(new Uint8Array([4]), u64(100)), [meta(tok, true), meta(await fresh(), false), meta(a.vault, false, true)]));
+    check('G12d a call that names a delegate on the vault\'s tokens reverts', approve === E.CallBrokeRule, String(approve));
+    // while locked every call is held, cleared or not
+    const v = await a.rec.veto();
+    const h = await runTau(a.main, send5(1_000_000n));
+    s = (await state(a.vault)).guard;
+    check('G12e while locked, a call that would clear is held', v.ok && s.locked && h.r.done && s.held !== null && (await amountOf(sink)) === 5_000_000n,
       h.r.log?.join('>'));
   }
 

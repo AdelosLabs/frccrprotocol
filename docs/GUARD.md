@@ -200,16 +200,39 @@ its everyday key signs, calls included.
 
 **Until 22 December 2026** a call bound on the account's lamports executed inside the policy, and so could move the
 account's tokens or change an authority it holds without waiting. Both deployments were upgraded the same day to the
-verifiable build of commit d8d12a9 (executable hash 8d3e1a10e3f971ca...): devnet through the upgrader record, edgenet
+verifiable build of commit aa5ce49 (executable hash 8d3e1a10e3f971ca...): devnet through the upgrader record, edgenet
 in transaction pxGB55geBF2R9rejaHKurMteThReXeMEEFRXy62HCwWSoCYewbKurq8s2SG1Ny93LxZ5irTwYtgKHm1m9GYuNtM. A program
 built from an earlier commit still behaves the old way: on one, do not keep tokens or outside authorities in a guarded
 account you rely on to bound an everyday-key compromise.
 
-**The precise version (planned).** Holding every call is sound but blunt. The finer rule lets a call run inside the
-policy when it leaves alone everything the account controls: the program snapshots every token account the call is
-passed that the account owns, delegates or can close, and after the call each must keep every byte but its amount,
-and the amount must not fall; a token account the call hands to the account must carry no delegate or foreign close
-authority. A swap that spends lamports and receives tokens then runs at once, and moving tokens out, approving a
-delegate or changing an authority reverts. Authorities outside SPL Token still need the call held. It needs its own
-proof in `HoldVeto.ec` before it replaces the rule above.
+**The precise rule (23 December 2026).** Holding every call is sound but blunt. The program now lets a call run inside
+the policy when the guard can follow every account it is passed, and checks each of them after it ran
+(`guard::snapshot` and `guard::after`, called from `reveal` in both programs; `CallIn` in `HoldVeto.ec`). It applies to
+a top-level `Bound` on an unlocked account under a policy; anything else is held as before.
 
+Before the call, for every account its Invokes are passed, other than the vault itself:
+
+- An account holding the vault's 32-byte key in its data is one the vault may control. It must be a plain SPL Token or
+  Token-2022 token account (not a mint, not a multisig, not a nonce or any other program's account): otherwise the call
+  is held, because the guard cannot say what that authority allows. If it is writable, the program records every byte
+  but its amount, the amount, and its lamports.
+- Any other writable account must be owned by System, SPL Token, Token-2022, FR-CCR itself, or a program on the
+  policy's allow list; otherwise the call is held.
+
+After the call (the transaction reverts with `CallBrokeRule` if any fails): each recorded token account keeps every byte
+but its amount, its amount does not fall, and neither do its lamports beyond the amount. A writable account the call
+hands to the vault (a new token account it now owns) carries no delegate and no close authority but the vault's.
+
+Wrapped SOL is the exception, and it is what makes a swap possible: the vault is owned by FR-CCR, so no called program
+can take its lamports, and a swap spends SOL as wrapped SOL, a token amount. A wrapped SOL account of the vault's may
+fall, by at most the `min` of its first `EXPECT_TOKEN` expectation, and a writable one with no such expectation makes
+the call held. That allowance is counted against the window as lamports (`classify_with`; proved as `wsol_charged` in
+`HoldVeto.ec` and `sound` in `Bound.ec`), on top of any lamport bound. So a swap from wrapped SOL to a token runs at
+once inside the cap, and moving tokens out, approving a delegate, closing an account or changing an authority reverts.
+
+Putting a program on the allow list (which also names who transfers may pay, `MAX_ALLOW` entries in all) states one
+assumption: that the program recognises the vault's signature only through keys stored in the accounts it is passed,
+never through addresses it derives from the vault's key. SPL Token, Token-2022 and the common AMMs work this way; a
+program that keeps per-user state at a PDA of the user's key does not, and must stay off the list. Tests: the guard's
+unit tests (`a_cleared_swap_runs_inside_the_policy_and_counts_its_wrapped_sol`, `calls_the_snapshot_cannot_follow_are_held`,
+`an_account_handed_to_the_vault_must_come_clean`) and blocks G11 and G12 of `client/test/guard.mjs` on both programs.
