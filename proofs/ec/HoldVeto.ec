@@ -72,7 +72,12 @@
      new_holdings_clean: an account that comes under the vault's key meanwhile carries no foreign authority.
      wsol_charged: what the controlled wrapped SOL lost is within what was charged against the window, so (c) bounds
      it together with the lamports. With (a): nothing the vault controls changes, beyond the window's value, without
-     T silent slots. *)
+     T silent slots.
+   Scope of (d): "controlled" means an account that stores the vault's key. Value a program holds at an address it
+   derives from the vault's key (an escrow or staking deposit) is outside this model. The program keeps it out by
+   clearing a call only when every program it names or is passed is System, a token program or on the allow list
+   (guard::snapshot), and the allow list's stated assumption is that those programs recognise the vault only through
+   stored keys. *)
 
 require import AllCore List.
 

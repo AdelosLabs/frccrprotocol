@@ -200,21 +200,32 @@ its everyday key signs, calls included.
 
 **Until 22 December 2026** a call bound on the account's lamports executed inside the policy, and so could move the
 account's tokens or change an authority it holds without waiting. Both deployments were upgraded the same day to the
-verifiable build of commit aa5ce49 (executable hash 8d3e1a10e3f971ca...): devnet through the upgrader record, edgenet
+verifiable build of commit d8d12a9 of the public repository (executable hash 8d3e1a10e3f971ca...): devnet through the upgrader record, edgenet
 in transaction pxGB55geBF2R9rejaHKurMteThReXeMEEFRXy62HCwWSoCYewbKurq8s2SG1Ny93LxZ5irTwYtgKHm1m9GYuNtM. A program
 built from an earlier commit still behaves the old way: on one, do not keep tokens or outside authorities in a guarded
 account you rely on to bound an everyday-key compromise.
 
-**The precise rule (23 December 2026).** Holding every call is sound but blunt. The program now lets a call run inside
-the policy when the guard can follow every account it is passed, and checks each of them after it ran
+**The precise rule (23 December 2026, not deployed yet).** Holding every call is sound but blunt. The source now lets a
+call run inside the policy when the guard can follow every account it is passed, and checks each of them after it ran
 (`guard::snapshot` and `guard::after`, called from `reveal` in both programs; `CallIn` in `HoldVeto.ec`). It applies to
-a top-level `Bound` on an unlocked account under a policy; anything else is held as before.
+a top-level `Bound` on an unlocked account under a policy; anything else is held as before. Devnet and edgenet still
+run the always-held build above; this rule reaches them only with a later upgrade, which this section will record.
 
-Before the call, for every account its Invokes are passed, other than the vault itself:
+Before the call:
+
+- Every program its Invokes name, and every executable account they are passed, must be System, SPL Token, Token-2022
+  or on the policy's allow list; otherwise the call is held. A program can call only programs whose accounts it is
+  given, so this bounds every program the vault's signature reaches. It is what keeps out value held at an address
+  derived from the vault's key, such as a deposit in an escrow, a vesting or a staking program: that token account
+  stores the program's address, not the vault's, so the checks below never see it as the vault's.
+
+Then for every account the Invokes are passed, other than the vault itself:
 
 - An account holding the vault's 32-byte key in its data is one the vault may control. It must be a plain SPL Token or
   Token-2022 token account (not a mint, not a multisig, not a nonce or any other program's account): otherwise the call
-  is held, because the guard cannot say what that authority allows. If it is writable, the program records every byte
+  is held. A Token-2022 multisig is told apart by its length, 355 bytes, as Token-2022 itself does: its sixth signer
+  key covers byte 165, where an extended token account keeps its type, so that byte alone does not decide. Otherwise
+  the call is held, because the guard cannot say what that authority allows. If it is writable, the program records every byte
   but its amount, the amount, and its lamports.
 - Any other writable account must be owned by System, SPL Token, Token-2022, FR-CCR itself, or a program on the
   policy's allow list; otherwise the call is held.
@@ -233,6 +244,9 @@ once inside the cap, and moving tokens out, approving a delegate, closing an acc
 Putting a program on the allow list (which also names who transfers may pay, `MAX_ALLOW` entries in all) states one
 assumption: that the program recognises the vault's signature only through keys stored in the accounts it is passed,
 never through addresses it derives from the vault's key. SPL Token, Token-2022 and the common AMMs work this way; a
-program that keeps per-user state at a PDA of the user's key does not, and must stay off the list. Tests: the guard's
-unit tests (`a_cleared_swap_runs_inside_the_policy_and_counts_its_wrapped_sol`, `calls_the_snapshot_cannot_follow_are_held`,
-`an_account_handed_to_the_vault_must_come_clean`) and blocks G11 and G12 of `client/test/guard.mjs` on both programs.
+program that keeps per-user state at a PDA of the user's key does not, and must stay off the list. Because of the
+program check above, the assumption covers every program a cleared call can reach, not only the one it names. Tests:
+the guard's unit tests (`a_cleared_swap_runs_inside_the_policy_and_counts_its_wrapped_sol`,
+`calls_the_snapshot_cannot_follow_are_held`, `a_call_to_a_program_off_the_list_is_held_whatever_its_accounts`,
+`a_token_2022_multisig_never_passes_as_a_token_account`, `an_account_handed_to_the_vault_must_come_clean`) and blocks
+G11 and G12 of `client/test/guard.mjs` on both programs.

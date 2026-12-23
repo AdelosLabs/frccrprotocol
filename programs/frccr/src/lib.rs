@@ -486,27 +486,27 @@ fn balance(what: u8, a: &AccountInfo) -> Result<i128> {
 
 /// The accounts a bound action's calls are passed, as the guard reads them (the vault left out: its data is FR-CCR's).
 /// None when some account is missing, which `execute` refuses anyway.
-fn seen_of<'a>(vault_key: &Pubkey, kind: &fr::Kind, rem: &'a [AccountInfo]) -> Option<(Vec<([u8; 32], [u8; 32], bool, u64)>, Vec<core::cell::Ref<'a, &'a mut [u8]>>)> {
+fn seen_of<'a>(vault_key: &Pubkey, kind: &fr::Kind, rem: &'a [AccountInfo]) -> Option<(Vec<([u8; 32], [u8; 32], bool, bool, u64)>, Vec<core::cell::Ref<'a, &'a mut [u8]>>)> {
     let mut head = Vec::new();
     let mut data = Vec::new();
     for (key, writable) in guard::call_accounts(kind) {
         if key == vault_key.to_bytes() { continue; }
         let a = rem.iter().find(|a| a.key.to_bytes() == key)?;
-        head.push((key, a.owner.to_bytes(), writable, a.lamports()));
+        head.push((key, a.owner.to_bytes(), writable, a.executable, a.lamports()));
         data.push(a.try_borrow_data().ok()?);
     }
     Some((head, data))
 }
 
-fn seen<'a>(head: &[([u8; 32], [u8; 32], bool, u64)], data: &'a [core::cell::Ref<'a, &'a mut [u8]>]) -> Vec<guard::Seen<'a>> {
-    head.iter().zip(data).map(|(&(key, owner, writable, lamports), d)| guard::Seen { key, owner, writable, lamports, data: &d[..] }).collect()
+fn seen<'a>(head: &[([u8; 32], [u8; 32], bool, bool, u64)], data: &'a [core::cell::Ref<'a, &'a mut [u8]>]) -> Vec<guard::Seen<'a>> {
+    head.iter().zip(data).map(|(&(key, owner, writable, exec, lamports), d)| guard::Seen { key, owner, writable, exec, lamports, data: &d[..] }).collect()
 }
 
 /// Clear a bound call's accounts for the precise rule (`guard::snapshot`), or None (the call is held).
 fn clearance(g: &[u8], vault_key: &Pubkey, kind: &fr::Kind, rem: &[AccountInfo]) -> Option<guard::Cleared> {
     let fr::Kind::Bound { expect, .. } = kind else { return None };
     let (head, data) = seen_of(vault_key, kind, rem)?;
-    guard::snapshot(guard::View(g), &vault_key.to_bytes(), &crate::ID.to_bytes(), expect, &seen(&head, &data))
+    guard::snapshot(guard::View(g), &vault_key.to_bytes(), &crate::ID.to_bytes(), expect, &seen(&head, &data), &guard::call_programs(kind))
 }
 
 /// Run an authorized action. Remaining accounts, in order: the action's own, then one per expectation of a Bound,

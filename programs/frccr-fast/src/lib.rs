@@ -702,7 +702,7 @@ fn balance(what: u8, a: &AccountView) -> Result<i128, ProgramError> {
     Ok(u64_at(&d, 64) as i128)
 }
 
-type Head = ([u8; 32], [u8; 32], bool, u64);
+type Head = ([u8; 32], [u8; 32], bool, bool, u64);
 
 /// The accounts a bound action's calls are passed, as the guard reads them (the vault left out: its data is ours and
 /// borrowed). None when some account is missing, which `execute` refuses anyway.
@@ -714,21 +714,21 @@ fn seen_of<'a>(vault: &AccountView, kind: &fr::Kind, rem: &'a [AccountView]) -> 
         let a = rem.iter().find(|a| a.address().to_bytes() == key)?;
         // SAFETY: the owner is read between instructions, with no outside call in flight
         let owner = unsafe { a.owner() }.to_bytes();
-        head.push((key, owner, writable, a.lamports()));
+        head.push((key, owner, writable, a.executable(), a.lamports()));
         data.push(a.try_borrow().ok()?);
     }
     Some((head, data))
 }
 
 fn seen<'a>(head: &[Head], data: &'a [pinocchio::account::Ref<'a, [u8]>]) -> Vec<guard::Seen<'a>> {
-    head.iter().zip(data).map(|(&(key, owner, writable, lamports), d)| guard::Seen { key, owner, writable, lamports, data: &d[..] }).collect()
+    head.iter().zip(data).map(|(&(key, owner, writable, exec, lamports), d)| guard::Seen { key, owner, writable, exec, lamports, data: &d[..] }).collect()
 }
 
 /// Clear a bound call's accounts for the precise rule (`guard::snapshot`), or None (the call is held).
 fn clearance(g: &[u8], vault: &AccountView, kind: &fr::Kind, rem: &[AccountView]) -> Option<guard::Cleared> {
     let fr::Kind::Bound { expect, .. } = kind else { return None };
     let (head, data) = seen_of(vault, kind, rem)?;
-    guard::snapshot(guard::View(g), &vault.address().to_bytes(), &ID.to_bytes(), expect, &seen(&head, &data))
+    guard::snapshot(guard::View(g), &vault.address().to_bytes(), &ID.to_bytes(), expect, &seen(&head, &data), &guard::call_programs(kind))
 }
 
 /// Run an authorized action. Remaining accounts: the action's own, one per expectation of a Bound, then the

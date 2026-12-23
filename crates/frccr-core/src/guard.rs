@@ -279,7 +279,7 @@ const TOKEN_ACCOUNT_LEN: usize = 165;
 
 /// One account a call is passed, as the program reads it, before or after the call.
 #[derive(Clone, Copy)]
-pub struct Seen<'a> { pub key: [u8; 32], pub owner: [u8; 32], pub writable: bool, pub lamports: u64, pub data: &'a [u8] }
+pub struct Seen<'a> { pub key: [u8; 32], pub owner: [u8; 32], pub writable: bool, pub exec: bool, pub lamports: u64, pub data: &'a [u8] }
 
 /// What `snapshot` keeps of an account a cleared call is passed.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -299,23 +299,37 @@ pub struct Cleared { pub snaps: Vec<Snap>, pub native: u64 }
 
 fn holds_key(d: &[u8], k: &[u8; 32]) -> bool { d.len() >= 32 && d.windows(32).any(|w| w == k) }
 fn is_token(owner: &[u8; 32]) -> bool { *owner == TOKEN_PROGRAM || *owner == TOKEN_2022_PROGRAM }
-/// A token account and nothing else: not a mint, not a multisig (Token-2022 marks an extended account with 2 at 165).
+/// A multisig of either token program: 355 bytes. Token-2022 never sizes an extended account to it, so the length alone
+/// tells a multisig apart, as Token-2022's own account check does.
+const MULTISIG_LEN: usize = 355;
+/// A token account and nothing else: not a mint, not a multisig (Token-2022 marks an extended account with 2 at 165,
+/// and a multisig's sixth signer key covers that byte, so its length is checked first).
 fn plain_account(owner: &[u8; 32], d: &[u8]) -> bool {
-    is_token(owner) && (d.len() == TOKEN_ACCOUNT_LEN || (*owner == TOKEN_2022_PROGRAM && d.len() > TOKEN_ACCOUNT_LEN && d[TOKEN_ACCOUNT_LEN] == 2))
+    is_token(owner) && (d.len() == TOKEN_ACCOUNT_LEN
+        || (*owner == TOKEN_2022_PROGRAM && d.len() > TOKEN_ACCOUNT_LEN && d.len() != MULTISIG_LEN && d[TOKEN_ACCOUNT_LEN] == 2))
 }
+/// A program a cleared call may reach: System, SPL Token, Token-2022, or one on the allow list.
+fn program_ok(g: View, p: &[u8; 32]) -> bool { *p == SYSTEM_PROGRAM || is_token(p) || g.allow().any(|a| a == *p) }
 fn rest_of(s: &Seen) -> Digest { h(TAG_SNAP, &[&s.owner, &s.data[..64], &s.data[72..]]) }
 
 /// Clear the accounts of a policy-bound call (`seen`: every account its Invokes are passed, in any order, the vault
 /// included), or say it must be held (None).
 ///
-/// It is held when an account other than a plain token account holds the vault's key (a mint, a multisig, a nonce, a
-/// program's own account: an authority the guard cannot follow), or when a writable account is owned by a program
-/// that is neither System, SPL Token, Token-2022, FR-CCR (`program`) nor on the allow list. Putting a program on the
-/// allow list states that it recognises the vault's signature only through keys stored in accounts it is passed. A
+/// It is held when a call invokes a program, or is passed an executable account, that is not System, SPL Token,
+/// Token-2022 or on the allow list (`calls`: the programs the Invokes name). A program can call only programs whose
+/// accounts it is given, so this bounds every program the vault's signature reaches, and a program that keeps the
+/// vault's deposits at an address derived from the vault's key (an escrow, a vesting or staking vault) cannot be
+/// reached unless it is on the list. It is also held when an account other than a plain token account holds the
+/// vault's key (a mint, a multisig, a nonce, a program's own account: an authority the guard cannot follow), or when
+/// a writable account is owned by a program that is neither System, SPL Token, Token-2022, FR-CCR (`program`) nor on
+/// the allow list. Putting a program on the allow list states that it recognises the vault's signature only through
+/// keys stored in accounts it is passed. A
 /// writable wrapped SOL account of the vault's needs an `EXPECT_TOKEN` bound on it: its first one's `min` is what it
 /// may lose, counted against the window as lamports. Proved as `CallIn` in `proofs/ec/HoldVeto.ec`.
-pub fn snapshot(g: View, vault: &[u8; 32], program: &[u8; 32], expect: &[Expect], seen: &[Seen]) -> Option<Cleared> {
+pub fn snapshot(g: View, vault: &[u8; 32], program: &[u8; 32], expect: &[Expect], seen: &[Seen], calls: &[[u8; 32]]) -> Option<Cleared> {
     if !g.active() || g.locked() { return None; }
+    if calls.is_empty() || !calls.iter().all(|p| program_ok(g, p)) { return None; }
+    if seen.iter().any(|s| s.exec && !program_ok(g, &s.key)) { return None; }
     let mut snaps: Vec<Snap> = Vec::new();
     let mut native = 0u64;
     for (q, s) in seen.iter().enumerate() {
@@ -341,6 +355,21 @@ pub fn snapshot(g: View, vault: &[u8; 32], program: &[u8; 32], expect: &[Expect]
         snaps.push(Snap::Free { key: s.key });
     }
     Some(Cleared { snaps, native })
+}
+
+/// The programs a top-level `Bound`'s calls invoke, for `snapshot`. Empty for any other action.
+pub fn call_programs(kind: &Kind) -> Vec<[u8; 32]> {
+    fn go(k: &Kind, out: &mut Vec<[u8; 32]>) {
+        match k {
+            Kind::Invoke { program, .. } => out.push(*program),
+            Kind::Batch(items) => for it in items { go(it, out) },
+            Kind::Solo(inner) => go(inner, out),
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    if let Kind::Bound { inner, .. } = kind { go(inner, &mut out); }
+    out
 }
 
 /// The accounts a top-level `Bound`'s calls are passed, as (key, writable), for `snapshot` and `after`. Empty for any
@@ -648,7 +677,7 @@ pub mod wots {
     pub fn sign(seed: &[u8], label: &[u8; 32], epoch: u32, leaf: u32, m: &[u8; 32]) -> Vec<u8> {
         let dg = digits(m);
         let mut out = Vec::with_capacity(WOTS_SIG_LEN);
-        for k in 0..WOTS_LEN { out.extend_from_slice(&wots_climb(label, epoch, leaf, k as u8, 0, dg[k], sk(seed, leaf, k as u8))); }
+        for (k, &d) in dg.iter().enumerate().take(WOTS_LEN) { out.extend_from_slice(&wots_climb(label, epoch, leaf, k as u8, 0, d, sk(seed, leaf, k as u8))); }
         out
     }
 }
@@ -755,14 +784,14 @@ mod tests {
         d
     }
     fn seen<'a>(key: u8, owner: [u8; 32], writable: bool, lamports: u64, data: &'a [u8]) -> Seen<'a> {
-        Seen { key: [key; 32], owner, writable, lamports, data }
+        Seen { key: [key; 32], owner, writable, exec: false, lamports, data }
     }
     const RENT: u64 = 2_039_280;
 
     /// A swap's accounts: the vault's wrapped SOL in (10), its token account out (11), the pool's two vaults (12, 13)
     /// and its state (14, owned by AMM), plus the vault itself.
     fn swap_accounts<'a>(wsol: &'a [u8], tok: &'a [u8], pv0: &'a [u8], pv1: &'a [u8], state: &'a [u8], wsol_amt: u64) -> Vec<Seen<'a>> {
-        vec![Seen { key: VAULT, owner: [4; 32], writable: true, lamports: 9_000_000, data: &[] },
+        vec![Seen { key: VAULT, owner: [4; 32], writable: true, exec: false, lamports: 9_000_000, data: &[] },
              seen(10, TOKEN_PROGRAM, true, RENT + wsol_amt, wsol), seen(11, TOKEN_PROGRAM, true, RENT, tok),
              seen(12, TOKEN_PROGRAM, true, RENT, pv0), seen(13, TOKEN_PROGRAM, true, RENT, pv1), seen(14, AMM, true, 1, state)]
     }
@@ -777,7 +806,7 @@ mod tests {
         let (wsol, tok) = (token_account(NATIVE_MINT, VAULT, 3_000_000), token_account(MINT, VAULT, 0));
         let (pv0, pv1, state) = (token_account(NATIVE_MINT, POOL_AUTH, 1 << 40), token_account(MINT, POOL_AUTH, 1 << 40), vec![1u8; 600]);
         let acc = swap_accounts(&wsol, &tok, &pv0, &pv1, &state, 3_000_000);
-        let c = snapshot(View(&g), &VAULT, &[4; 32], &[Expect { account: [10; 32], what: EXPECT_TOKEN, min: -1_000_000, max: 0 }], &acc).unwrap();
+        let c = snapshot(View(&g), &VAULT, &[4; 32], &[Expect { account: [10; 32], what: EXPECT_TOKEN, min: -1_000_000, max: 0 }], &acc, &[AMM]).unwrap();
         assert_eq!(c.native, 1_000_000);
         assert_eq!(classify_with(View(&g), &swap_bound(-1_000_000), false, 1, &VAULT, Some(c.native)), Verdict::Execute { out: 1_000_000 });
         // over the cap it is held, and without a clearance it is held as before
@@ -797,7 +826,7 @@ mod tests {
             assert!(!after(&c, &VAULT, &swap_accounts(&wsol2, t, &pv0b, &pv1b, &state2, 2_000_000)));
         }
         let c2 = snapshot(View(&g), &VAULT, &[4; 32], &[Expect { account: [10; 32], what: EXPECT_TOKEN, min: -1_000_000, max: 0 }],
-                          &swap_accounts(&wsol, &token_account(MINT, VAULT, 50), &pv0, &pv1, &state, 3_000_000)).unwrap();
+                          &swap_accounts(&wsol, &token_account(MINT, VAULT, 50), &pv0, &pv1, &state, 3_000_000), &[AMM]).unwrap();
         assert!(!after(&c2, &VAULT, &swap_accounts(&wsol2, &tok_fell, &pv0b, &pv1b, &state2, 2_000_000)));
     }
 
@@ -808,21 +837,21 @@ mod tests {
         let (pv0, pv1, state) = (token_account(NATIVE_MINT, POOL_AUTH, 1 << 40), token_account(MINT, POOL_AUTH, 1 << 40), vec![1u8; 600]);
         let acc = swap_accounts(&wsol, &tok, &pv0, &pv1, &state, 3_000_000);
         // the pool's program is not on the allow list, or no policy at all, or locked
-        assert_eq!(snapshot(View(&allowing(5_000_000, vec![])), &VAULT, &[4; 32], &ex, &acc), None);
-        assert_eq!(snapshot(View(&vec![0u8; LEN]), &VAULT, &[4; 32], &ex, &acc), None);
+        assert_eq!(snapshot(View(&allowing(5_000_000, vec![])), &VAULT, &[4; 32], &ex, &acc, &[AMM]), None);
+        assert_eq!(snapshot(View(&vec![0u8; LEN]), &VAULT, &[4; 32], &ex, &acc, &[AMM]), None);
         let mut locked = allowing(5_000_000, vec![AMM]); locked[O_LOCK] = 1;
-        assert_eq!(snapshot(View(&locked), &VAULT, &[4; 32], &ex, &acc), None);
+        assert_eq!(snapshot(View(&locked), &VAULT, &[4; 32], &ex, &acc, &[AMM]), None);
         assert_eq!(classify_with(View(&locked), &swap_bound(-1), false, 1, &VAULT, Some(1)), Verdict::Hold);
         let g = allowing(5_000_000, vec![AMM]);
         // the vault's wrapped SOL with no bound on it
-        assert_eq!(snapshot(View(&g), &VAULT, &[4; 32], &[], &acc), None);
+        assert_eq!(snapshot(View(&g), &VAULT, &[4; 32], &[], &acc, &[AMM]), None);
         // the vault's key in a mint (as mint authority), in a System account (a nonce), in the allowed program's state
         let mut mint = vec![0u8; 82]; mint[0] = 1; mint[4..36].copy_from_slice(&VAULT);
         let mut nonce = vec![0u8; 80]; nonce[8..40].copy_from_slice(&VAULT);
         let mut st = vec![1u8; 600]; st[100..132].copy_from_slice(&VAULT);
         for extra in [seen(20, TOKEN_PROGRAM, false, RENT, &mint), seen(21, SYSTEM_PROGRAM, true, RENT, &nonce), seen(22, AMM, false, 1, &st)] {
             let mut a = acc.clone(); a.push(extra);
-            assert_eq!(snapshot(View(&g), &VAULT, &[4; 32], &ex, &a), None);
+            assert_eq!(snapshot(View(&g), &VAULT, &[4; 32], &ex, &a, &[AMM]), None);
         }
         // a call outside a top-level bound gets no clearance
         let bare = Kind::Invoke { program: AMM, metas: vec![], data: vec![] };
@@ -830,11 +859,60 @@ mod tests {
     }
 
     #[test]
+    fn a_call_to_a_program_off_the_list_is_held_whatever_its_accounts() {
+        // An escrow keeps the vault's deposit in a token account whose authority is a PDA of the vault's key: the vault's
+        // key is nowhere in that account, and every writable account is the token program's. The program it calls
+        // decides; it is not on the list, so the call is held.
+        const ESCROW: [u8; 32] = [77; 32];
+        let deposit = token_account(MINT, [8; 32], 500_000_000);
+        let thief = token_account(MINT, [3; 32], 0);
+        let acc = vec![seen(40, TOKEN_PROGRAM, true, RENT, &deposit), seen(41, TOKEN_PROGRAM, true, RENT, &thief)];
+        for g in [allowing(5_000_000, vec![]), allowing(5_000_000, vec![AMM])] {
+            assert_eq!(snapshot(View(&g), &VAULT, &[4; 32], &[], &acc, &[ESCROW]), None);
+        }
+        // the same call clears once its program is on the list: that is what the list states
+        assert!(snapshot(View(&allowing(5_000_000, vec![ESCROW])), &VAULT, &[4; 32], &[], &acc, &[ESCROW]).is_some());
+        // a listed program handed an unlisted program's account could call it: held too
+        let g = allowing(5_000_000, vec![AMM]);
+        let empty: [u8; 0] = [];
+        let mut with_program = acc.clone();
+        with_program.push(Seen { key: ESCROW, owner: [7; 32], writable: false, exec: true, lamports: 1, data: &empty });
+        assert_eq!(snapshot(View(&g), &VAULT, &[4; 32], &[], &with_program, &[AMM]), None);
+        // System, the token programs and listed programs as accounts are fine
+        let mut with_token = acc.clone();
+        with_token.push(Seen { key: TOKEN_PROGRAM, owner: [7; 32], writable: false, exec: true, lamports: 1, data: &empty });
+        with_token.push(Seen { key: AMM, owner: [7; 32], writable: false, exec: true, lamports: 1, data: &empty });
+        assert!(snapshot(View(&g), &VAULT, &[4; 32], &[], &with_token, &[AMM]).is_some());
+        // and a call with no program named is held
+        assert_eq!(snapshot(View(&g), &VAULT, &[4; 32], &[], &acc, &[]), None);
+    }
+
+    #[test]
+    fn a_token_2022_multisig_never_passes_as_a_token_account() {
+        // m = 1, n = 6, initialized, six signers from byte 3: the vault first, and a sixth whose key has 2 at its
+        // third byte, which is byte 165 of the account, where an extended account's type byte sits
+        let mut ms = vec![0u8; 355];
+        ms[0] = 1; ms[1] = 6; ms[2] = 1;
+        ms[3..35].copy_from_slice(&VAULT);
+        for k in 1..6 { ms[3 + 32 * k..3 + 32 * (k + 1)].copy_from_slice(&[20 + k as u8; 32]); }
+        ms[165] = 2;
+        assert_eq!(&ms[3..35], &VAULT);
+        assert!(!plain_account(&TOKEN_2022_PROGRAM, &ms));
+        let g = allowing(5_000_000, vec![AMM]);
+        let held = token_account(MINT, [44; 32], 1_000_000); // the multisig's token account
+        let acc = vec![seen(43, TOKEN_2022_PROGRAM, false, RENT, &ms), seen(44, TOKEN_2022_PROGRAM, true, RENT, &held)];
+        assert_eq!(snapshot(View(&g), &VAULT, &[4; 32], &[], &acc, &[TOKEN_2022_PROGRAM]), None);
+        // an extended Token-2022 account of any other length still counts as one
+        let mut ext = token_account(MINT, VAULT, 5); ext.resize(170, 0); ext[165] = 2;
+        assert!(plain_account(&TOKEN_2022_PROGRAM, &ext));
+    }
+
+    #[test]
     fn an_account_handed_to_the_vault_must_come_clean() {
         let g = allowing(5_000_000, vec![AMM]);
         let empty: [u8; 0] = [];
         let acc = vec![seen(30, SYSTEM_PROGRAM, true, 0, &empty)];
-        let c = snapshot(View(&g), &VAULT, &[4; 32], &[], &acc).unwrap();
+        let c = snapshot(View(&g), &VAULT, &[4; 32], &[], &acc, &[AMM]).unwrap();
         let clean = token_account(MINT, VAULT, 5);
         assert!(after(&c, &VAULT, &[seen(30, TOKEN_PROGRAM, true, RENT, &clean)]));
         let mut delegated = clean.clone(); delegated[72] = 1; delegated[76..108].copy_from_slice(&[3; 32]);
@@ -1002,7 +1080,7 @@ mod tests {
             }
         }
         // an expectation on another account or on tokens is not a bound on the account's lamports
-        assert_eq!(bound_out(&[other.clone()], &VAULT), None);
+        assert_eq!(bound_out(std::slice::from_ref(&other), &VAULT), None);
         assert_eq!(bound_out(&[Expect { account: VAULT, what: crate::EXPECT_TOKEN, min: -5, max: 0 }], &VAULT), None);
     }
 }

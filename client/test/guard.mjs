@@ -323,21 +323,29 @@ async function main() {
   const onToken = (acct, min, max = 0n) => ({ account: F.addrBytes(acct), address: acct, what: 1, min, max });
 
   if (want('G11')) {
+    const zero = (v) => [{ account: F.addrBytes(v), address: v, what: 0, min: 0n, max: 0n }];
+    const memo = (v, metas) => ({ type: 'bound', expect: zero(v), inner: { type: 'invoke', program: F.addrBytes(MEMO), programAddress: MEMO,
+      metas: [meta(v, false, true), ...metas], data: new TextEncoder().encode('frccr') } });
+    // a program that is not on the allow list could do anything the vault's signature lets it, with accounts the
+    // guard never sees (a deposit at an address derived from the vault): held, even passed nothing but the vault
     const a = await newAccount(payer);
     await a.main.run({ requestId: rid(), kind: { type: 'set_policy', cap: 100_000_000n, window: 5000n, hold: 400n } });
-    const zero = [{ account: F.addrBytes(a.vault), address: a.vault, what: 0, min: 0n, max: 0n }];
-    const memo = (metas) => ({ type: 'bound', expect: zero, inner: { type: 'invoke', program: F.addrBytes(MEMO), programAddress: MEMO,
-      metas: [meta(a.vault, false, true), ...metas], data: new TextEncoder().encode('frccr') } });
-    // a call passed nothing but the vault can change nothing: it runs now
-    const ran = await runTau(a.main, memo([]));
+    const off = await runTau(a.main, memo(a.vault, []));
     let g = (await state(a.vault)).guard;
-    check('G11a a bound call passed only the vault runs inside the policy', ran.r.done && g.held === null, ran.r.log?.join('>'));
-    // a writable account of a program that is not on the allow list: the guard cannot follow it, so it is held
+    check('G11a a bound call to a program off the allow list is held, whatever its accounts', off.r.done && g.held !== null && F.eq(g.held.digest, F.heldDigest(off.tau)),
+      off.r.log?.join('>'));
+    // the same call once the program is on the list runs inside the policy
+    const b = await newAccount(payer);
+    await b.main.run({ requestId: rid(), kind: { type: 'set_policy', cap: 100_000_000n, window: 5000n, hold: 400n, allow: [F.addrBytes(MEMO)] } });
+    const ran = await runTau(b.main, memo(b.vault, []));
+    g = (await state(b.vault)).guard;
+    check('G11b with the program on the allow list, the same call runs inside the policy', ran.r.done && g.held === null, ran.r.log?.join('>'));
+    // a listed program given a writable account of an unlisted program: the guard cannot follow it, so it is held
     const votes = await rpc.getVoteAccounts({ commitment: 'confirmed' }).send();
     const vote = votes.current[0]?.votePubkey;
-    const h = await runTau(a.main, memo([meta(vote, true)]));
-    g = (await state(a.vault)).guard;
-    check('G11b a call given a writable account of an unlisted program is held, not run', h.r.done && g.held !== null && F.eq(g.held.digest, F.heldDigest(h.tau)),
+    const h = await runTau(b.main, memo(b.vault, [meta(vote, true)]));
+    g = (await state(b.vault)).guard;
+    check('G11c a listed call given a writable account of an unlisted program is held, not run', h.r.done && g.held !== null && F.eq(g.held.digest, F.heldDigest(h.tau)),
       h.r.log?.join('>'));
   }
 
