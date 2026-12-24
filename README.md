@@ -129,16 +129,20 @@ harness. A request is final about 5.75 s after it is made at the default 8-slot 
 hash-only quick payment about 1.9 s (21 Dec 2026, `docs/evidence/devnet-2026-12-21`). On edgenet the same sends take
 3.43 s and 2.84 s, and a quick payment 0.55 s (`docs/evidence/edgenet-2026-12-21-measure`).
 
-**Edgenet with a post-quantum fee payer** (20 Dec 2026, v2 transactions, ML-DSA-44 typed signer, nothing signed with
-ed25519; `docs/evidence/edgenet-2026-12-20`):
+**Edgenet with a post-quantum fee payer** (rerun 24 Dec 2026 on the current build, v2 transactions, ML-DSA-44 typed
+signer, nothing signed with ed25519; `docs/evidence/edgenet-2026-12-24`, with the transaction ids):
 
 | | bytes | compute units |
 |---|---|---|
-| one payment, commit + reveal | 3,988 + 5,141 | 10,284 + 25,261 |
-| three accounts, one payer: 3 commits in one transaction | 4,204 | 30,852 |
-| three accounts, one payer: 3 reveals in one transaction | 7,471 | 75,783 |
+| one payment, commit + reveal | 3,988 + 5,141 | 10,650 + 26,482 |
+| three accounts, one payer: 3 commits in one transaction | 4,204 | 31,950 |
+| three accounts, one payer: 3 reveals in one transaction | 7,471 | 79,446 |
 
-With the ML-DSA-44 payer a payment was final 4.6 to 4.9 s after it was made. With one payer signature shared across accounts a payment costs about
+Edgenet was reset after 22 December; its transactions before 24 December no longer resolve. Devnet's still do, and the
+24 December runs are the current edgenet evidence. Edgenet's program can be upgraded by the ordinary key that deployed
+it; devnet's only through the upgrader ([docs/GUARD.md](docs/GUARD.md), section 8).
+
+With the ML-DSA-44 payer a payment was final 3.8 to 4.6 s after it was made (24 Dec). With one payer signature shared across accounts a payment costs about
 3.9 kB, the same as a native ML-DSA-44 transfer, while the account itself rests on hashes only. Throughput under
 full-block load has not been measured yet; until it is, any TPS figure for FR-CCR is arithmetic.
 

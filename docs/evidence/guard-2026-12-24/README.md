@@ -5,6 +5,8 @@ e7a819cf66a9dfd3d62b783f49944ce680fd4111d025823585aaf8c40636c279; see docs/GUARD
 client/test/guard.mjs then ran against each, with accounts carrying the local test tag (30-slot recovery wait, which the
 heir tests need).
 
+Edgenet was reset after 22 December; its transactions before 24 December no longer resolve. Devnet's still do, and the 24 December runs are the current edgenet evidence.
+
 - Edgenet: one run of every block, 51 of 51 checks (run-edgenet.log).
 - Devnet: 51 of 51 over three runs. The first run passed G1 to G6, 28 of 28, then stopped when the test payer ran out of
   devnet SOL (run-devnet.log). After a refill, G7 to G13 passed 20 of 23 (run-devnet-g7-g13.log). The three misses, all in

@@ -63,6 +63,10 @@ code for good.
 
 ## Devnet
 
+The upgrader runs on devnet only. Edgenet's FR-CCR program, deployed fresh on 24 December 2026 after the cluster was
+reset, has an ordinary key as its upgrade authority (docs/GUARD.md, section 8).
+
+
 Done on devnet 13 December 2026: FR-CCR is held by the record `BgAQeWdpPqHhDRrMBu9QE3UzEjXj2KePpVjwFtyATe6` (owner `frccr-self`), the upgrader by `frccr-self`.
 
 21 December 2026: the upgrader was upgraded by `frccr-self` with one commit and reveal to `7ecfe236...`, which

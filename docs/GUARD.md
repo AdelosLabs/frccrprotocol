@@ -219,7 +219,16 @@ AqVbkTmWBJ8Sjp5LD789bVBEcigytD4fSzxZ8y93vB37923S15JQANrNDrchkn5jB9Tt2GKQv2CoVNB8
 22 December, which removed the program and every account on it, so FR-CCR was deployed there fresh at the same address
 in transaction 3mDAeGzDv2zaSUZnpR6C3jGUnJjT9PHHYGfwBLcma9uSjHuD9KcshNMy3CfBXXtsgnnx6matPNYvUFb7NDzSuhVy. Anyone can
 check either: `solana-verify get-program-hash 678bTbvbirVyS7wgcpARR2jkMN4B2bjoBPujw6MoVgLe` against the cluster returns
-the hash above.
+the hash above. Edgenet was reset after 22 December; its transactions before 24 December no longer resolve. Devnet's still do, and the 24 December runs are the current edgenet evidence.
+
+Who can upgrade it differs. On devnet the upgrade authority is the upgrader record
+`BgAQeWdpPqHhDRrMBu9QE3UzEjXj2KePpVjwFtyATe6`, so an upgrade takes a commit and reveal by the `frccr-self` account and
+no ordinary key can do it (docs/UPGRADER.md). On edgenet the fresh deploy left the authority with the ed25519 key that
+deployed it, `Hk3Eo6rZJSeSD1MMXmwyaVRFiSrrYMCq686Q3XzL6D44`, held by the maintainer: edgenet is a test cluster that
+holds no value and has been reset once already, so its program is upgradable by an ordinary key, and nothing on edgenet
+should be read as resting on the upgrader. The upgrader (`9vapdFp88d5S5CCRfXsuCZnDgrceMPsXY6LyevL2ZdCS`) runs on
+devnet only, and the enrollment program has run only on a local validator (`docs/evidence/enroll-2026-12-22`); neither
+is on edgenet.
 
 Before the call:
 
@@ -257,6 +266,10 @@ fall, by at most the `min` of its first `EXPECT_TOKEN` expectation, and a writab
 the call held. That allowance is counted against the window as lamports (`classify_with`; proved as `wsol_charged` in
 `HoldVeto.ec` and `sound` in `Bound.ec`), on top of any lamport bound. So a swap from wrapped SOL to a token runs at
 once inside the cap, and moving tokens out, approving a delegate, closing an account or changing an authority reverts.
+Only SPL Token's wrapped SOL (mint `So11111111111111111111111111111111111111112`) gets this allowance. Token-2022's
+wrapped SOL has a mint of its own and is treated as an ordinary token, so a cleared call cannot spend it at all. That
+is stricter, not looser: a cleared swap that spends it reverts with `CallBrokeRule`, and one sent as a held call runs
+after the hold.
 
 Putting a program on the allow list (which also names who transfers may pay, `MAX_ALLOW` entries in all) states one
 assumption: that the program recognises the vault's signature only through keys stored in the accounts it is passed,
@@ -318,6 +331,10 @@ now shows as held.
 - **An account passed twice is checked once.** The runtime gives both copies the same data; the guard records it once,
   as writable if either copy is, and checks it after the call against that one record
   (`an_account_passed_twice_is_checked_once_as_writable`).
+- **A cleared swap into a transfer-fee mint always reverts.** The fee withheld on the receiving account changes bytes of
+  its transfer-fee extension, and the after-check compares every byte but the amount, so the call reverts with
+  `CallBrokeRule`. The owner loses the attempt and nothing else: the action's secret cannot be reused, because the
+  commit window has closed. Such a swap goes through as a held call, or from an account with no policy.
 - **A Bound is a top-level wrapper only.** The decoder refuses a Bound inside a Batch or another Bound, and the guard
   holds one if it ever saw it (`a_bound_below_the_top_is_held`), so a bound is never read for less than it covers.
 

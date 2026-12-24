@@ -1,0 +1,7 @@
+3 accounts registered
+packed commit: 3 commits in one tx, 4204 B, 31950 CU
+packed reveal: 3 reveals in one tx, 7471 B, 79446 CU; 43.7 s for all 3
+per payment: 3892 B, 37132 CU (one ML-DSA-44 signature shared by 3 accounts per tx)
+  7DHnzHKVB88wqcLLjpGHkPV6ZgCTWL1zuWwHa3zBedS9 now at attempt i = 1
+  5oKvS6MTAdeMY54bxfQQEZSnVcPfcD6f8pQhcjustYnc now at attempt i = 1
+  7oVhS9qegJRJz3JwkgYqb2NVCPfnCy4iZhkTopxe48w4 now at attempt i = 1

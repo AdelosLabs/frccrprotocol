@@ -91,7 +91,7 @@ transfer takes 4.6 to 4.9 s. Logs and screenshots: `docs/evidence/devnet-latency
 
 Measured again on 21 December 2026 after the devnet upgrade: 5.75 s at 8 slots and 4.62 s at 4 slots, and a hash-only
 quick payment final in 1.90 s (111,936 CU, one transaction). On edgenet with an ed25519 payer: 3.43 s, 2.84 s and
-0.55 s. Logs: `docs/evidence/devnet-2026-12-21/` and `docs/evidence/edgenet-2026-12-21-measure/`.
+0.55 s. Logs: `docs/evidence/devnet-2026-12-21/` and `docs/evidence/edgenet-2026-12-21-measure/`. Edgenet was reset after 22 December; its transactions before 24 December no longer resolve. Devnet's still do, and the 24 December runs (`docs/evidence/edgenet-2026-12-24/`, `docs/evidence/guard-2026-12-24/`) are the current edgenet evidence.
 
 **The banded tree** (`docs/SKEWED-TREE.md`) gives attempt 0, the attempt almost every action uses, a one-node path:
 48 bytes instead of 768, and a reveal of 5,918 CU instead of 12,453 at the same 2^16 attempts (load generator on a
