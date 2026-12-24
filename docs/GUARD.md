@@ -205,11 +205,21 @@ in transaction pxGB55geBF2R9rejaHKurMteThReXeMEEFRXy62HCwWSoCYewbKurq8s2SG1Ny93L
 built from an earlier commit still behaves the old way: on one, do not keep tokens or outside authorities in a guarded
 account you rely on to bound an everyday-key compromise.
 
-**The precise rule (23 December 2026, not deployed yet).** Holding every call is sound but blunt. The source now lets a
+**The precise rule (23 December 2026, deployed 24 December 2026).** Holding every call is sound but blunt. The source now lets a
 call run inside the policy when the guard can follow every account it is passed, and checks each of them after it ran
 (`guard::snapshot` and `guard::after`, called from `reveal` in both programs; `CallIn` in `HoldVeto.ec`). It applies to
-a top-level `Bound` on an unlocked account under a policy; anything else is held as before. Devnet and edgenet still
-run the always-held build above; this rule reaches them only with a later upgrade, which this section will record.
+a top-level `Bound` on an unlocked account under a policy; anything else is held as before.
+
+Both deployments run it since 24 December 2026, as the verifiable build of commit afbef9f of the public repository
+(executable hash e7a819cf66a9dfd3d62b783f49944ce680fd4111d025823585aaf8c40636c279). That build also carries the program
+check, the loader-owned account rule and the allow list of section 9 (commits d972396, 84ed922, 8853615 and afbef9f).
+Devnet was upgraded through the upgrader record: approval in transaction
+2UUNysd8iEdytafcdfzwuukoc8R4RnvJAsmSG1Pr3Ta2Qexaq72Mi3X9FmB9Y7Kyg9WbePtvunErPbH948uhxgfM, execution in transaction
+AqVbkTmWBJ8Sjp5LD789bVBEcigytD4fSzxZ8y93vB37923S15JQANrNDrchkn5jB9Tt2GKQv2CoVNB8kPk7Y5f. Edgenet had been reset after
+22 December, which removed the program and every account on it, so FR-CCR was deployed there fresh at the same address
+in transaction 3mDAeGzDv2zaSUZnpR6C3jGUnJjT9PHHYGfwBLcma9uSjHuD9KcshNMy3CfBXXtsgnnx6matPNYvUFb7NDzSuhVy. Anyone can
+check either: `solana-verify get-program-hash 678bTbvbirVyS7wgcpARR2jkMN4B2bjoBPujw6MoVgLe` against the cluster returns
+the hash above.
 
 Before the call:
 
@@ -258,7 +268,7 @@ the guard's unit tests (`a_cleared_swap_runs_inside_the_policy_and_counts_its_wr
 `a_token_2022_multisig_never_passes_as_a_token_account`, `an_account_handed_to_the_vault_must_come_clean`) and blocks
 G11 and G12 of `client/test/guard.mjs` on both programs.
 
-## 9. The allow list (23 December 2026, not deployed yet)
+## 9. The allow list (23 December 2026, deployed 24 December 2026)
 
 The list does two jobs that pull in opposite directions. It names the addresses a transfer may pay inside the cap
 (with no list, any), and the programs a cleared call may reach (with no list, none: section 8). So putting the first
@@ -324,6 +334,6 @@ the account) and the desktop wallet (`frccr_engine::enroll`) read it back and re
 root the owner's keys give for the account's epoch and that track's cell. The CLI records the recovery root it
 registered so the check works while the recovery key is offline. On a refusal: do not fund the address; make new keys.
 
-The on-chain fix comes with the next deployment: the vault address will also be derived from a hash of the first
+The on-chain fix comes with a later deployment (the one of 24 December does not include it): the vault address will also be derived from a hash of the first
 main and recovery roots, so a register with other keys lands at a different address. That changes every address, so
 it waits for a new program id or a migration path.
