@@ -298,7 +298,9 @@ async function main() {
   const tokenIx = (accounts, data) => ({ programAddress: TOKEN, accounts, data });
   const W = (a) => ({ address: a, role: AccountRole.WRITABLE });
   const R = (a) => ({ address: a, role: AccountRole.READONLY });
-  const RENT_TA = 2_039_280n, RENT_MINT = 1_461_600n;
+  // ask the cluster: devnet lowered its rent, and a wrapped SOL account funded above rent starts with that excess as its
+  // balance, which a hard-coded mainnet figure would hand every token account here
+  const RENT_TA = await rpc.getMinimumBalanceForRentExemption(165n).send(), RENT_MINT = await rpc.getMinimumBalanceForRentExemption(82n).send();
   /** A token account of `mint` held by `owner`, with `extra` lamports on top of rent (wrapped SOL: its amount). */
   async function tokenAccount(payer, mint, owner, extra = 0n) {
     const t = await generateKeyPairSigner();

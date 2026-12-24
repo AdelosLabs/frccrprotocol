@@ -1,0 +1,33 @@
+payer funded; program 678bTbvbirVyS7wgcpARR2jkMN4B2bjoBPujw6MoVgLe
+PASS  G1a from no policy, setting one executes at once
+PASS  G1b a transfer inside the cap executes
+PASS  G1c a transfer over the cap is held, not paid
+PASS  G1e the held action cannot execute before its hold is over  ({"InstructionError":[0,{"Custom":6031}]}; slot 536530938, mature 536531325)
+PASS  G1d a second outside-policy action is refused while one is held  (6029)
+PASS  G1f other bytes are not the held action  (6030)
+PASS  G1g after the hold anyone executes it
+PASS  G1h loosening the policy is held too
+PASS  G2d a bare veto by the main key is refused, and reveals nothing usable  (6002)
+PASS  G2a the main key vetoes the held action with a committed Veto action
+PASS  G2b a vetoed action never executes
+PASS  G2c the owner carries on after a veto
+PASS  G3a the recovery key vetoes and locks
+PASS  G3b while locked even a small transfer is held
+PASS  G3c and a held action cannot mature while locked
+PASS  G3d with a claim pending, the wallet refuses to send a recovery veto  (a recovery claim is pending: a recovery-key veto would be refused, and sending it would ex)
+PASS  G3e a recovery veto sent anyway is refused (and has now published attempt j+1)  ({"InstructionError":[0,{"Custom":6025}]})
+PASS  G3f finishing the claim skips the exposed attempt: recovery mode starts at j+2  (true mode 1 rec.j 2 (j 0))
+PASS  G4a guardians, duress and policy set in one batch
+PASS  G4b a guardian vetoes, and pays the account the veto deposit
+PASS  G4c the same chain value never vetoes twice
+PASS  G4d the next value down the chain does
+PASS  G5 the duress code vetoes and locks
+PASS  G6a an heir must wait at least as long as a recovery claim  (6011)
+PASS  G6b the heir starts the wait
+PASS  G6c any action by the owner cancels the claim
+PASS  G6d the heir cannot finish before the wait
+PASS  G6e after the wait the heir receives the balance above rent and the account freezes
+Error: register failed: {"InstructionError":[1,{"Custom":1}]}
+    at newAccount (file:///home/dee/frccr/client/test/guard.mjs:54:20)
+    at process.processTicksAndRejections (node:internal/process/task_queues:95:5)
+    at async main (file:///home/dee/frccr/client/test/guard.mjs:224:15)

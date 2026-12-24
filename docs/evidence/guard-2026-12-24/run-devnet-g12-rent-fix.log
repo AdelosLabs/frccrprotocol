@@ -1,0 +1,8 @@
+payer funded; program 678bTbvbirVyS7wgcpARR2jkMN4B2bjoBPujw6MoVgLe
+PASS  G12a a wrapped SOL payment inside its bound runs at once, charged to the window  (spent 5000000)
+PASS  G12b more wrapped SOL than the bound lets go reverts  (6036)
+PASS  G12c a call that takes a token the vault holds reverts  (6038)
+PASS  G12d a call that names a delegate on the vault's tokens reverts  (6038)
+PASS  G12e while locked, a call that would clear is held  (waiting>committed>waiting>revealed>done)
+
+5/5 passed
