@@ -36,6 +36,27 @@ terms give 128-bit security at `λ ≈ 256 + log P + a few bits`, which is the "
 cost table in PHYSICAL-COST.md (Bernstein: quantum collision search is no cheaper than classical parallel search
 once hardware is counted) says the same from the cost side. That is what E10 (an economy suite) would spend.
 
+## Precomputation (quantum advice)
+
+Theorem 1 treats `H` as a random oracle that the attacker meets only after the system is set up. An attacker with
+unlimited time beforehand could store advice about Keccak and use it later. Li, Guo, Yu, Shi and Li (ePrint
+2026/3559, December 2026) bound exactly this for the sponge with an ideal permutation: with `S` qubits of advice and
+`T` forward and inverse queries, inverting the sponge succeeds with probability `O(ST/2^r + T^2/min(2^r, 2^c))`.
+For SHA3-256 (capacity 512, like Keccak-256) their concrete constants put the success-1/2 point near 2^117.5 queries
+without advice and 2^117 with it: advice buys about half a bit. The roughly 10 bits below 2^128 come from their
+proof's constants, not from an attack (their Remark 8 says the thresholds are upper bounds, not attacks on Keccak).
+
+What this means here, and what it does not:
+
+- It is evidence that precomputation does not change the preimage terms above in any way that matters. It is not a
+  proof for our `H`: the paper models one sponge, and `H` is two domain-separated Keccak-256 calls, the second
+  truncated to 128 bits. Nothing in the table is restated on the strength of it.
+- Advice has even less to aim at here, because every head, leaf and node input carries the account label `e`
+  (`frccr-core::label`), derived from the main key and unpredictable before registration. Advice computed before an
+  account exists cannot be specific to that account's values, which is the role a salt plays.
+- The paper finds SHAKE128 much more sensitive to advice and inverse queries, and leaves open whether that is real or
+  a loose bound. FR-CCR uses Keccak-256 only, never SHAKE, so that result does not reach us.
+
 ## The proof change it would take (sketch, not written or checked)
 
 Lemma C (paper, Section 5) says an accepted reveal either uses the honest secret, an alternative preimage of the
