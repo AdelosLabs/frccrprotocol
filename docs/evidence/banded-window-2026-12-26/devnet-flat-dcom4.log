@@ -1,0 +1,8 @@
+run 0: final  committed 2180 ms  revealed 4654 ms  final 5179 ms   start@0 committed@2180 waiting@2717 revealed@4654 done@5179
+run 1: final  committed 1864 ms  revealed 4069 ms  final 4599 ms   start@0 committed@1864 waiting@2407 revealed@4069 done@4599
+run 2: final  committed 1508 ms  revealed 3995 ms  final 4520 ms   start@0 committed@1508 waiting@2035 revealed@3995 done@4520
+run 3: final  committed 1926 ms  revealed 4361 ms  final 4887 ms   start@0 committed@1926 waiting@2466 revealed@4361 done@4887
+run 4: final  committed 1896 ms  revealed 4087 ms  final 4624 ms   start@0 committed@1896 waiting@2423 revealed@4087 done@4624
+run 5: final  committed 16603 ms  revealed 19428 ms  final 19965 ms   start@0 committed@16603 waiting@17625 revealed@19428 done@19965
+run 6: final  committed 15001 ms  revealed 17619 ms  final 18151 ms   start@0 committed@15001 waiting@15994 revealed@17619 done@18151
+median of 7 (dcom 4, poll 250 ms): commit landed 1926 ms, window to reveal 2474 ms, reveal to final 530 ms, total 4887 ms

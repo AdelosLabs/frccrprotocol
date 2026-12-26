@@ -21,6 +21,20 @@ What it shows:
 - Trade-off: a banded account's longest path is 31 nodes (1,488 bytes) against 16 (768). Swaps reserve room for the
   longest reveal, so the largest routes get about 720 bytes less space.
 
-Not yet done: the same runs on devnet (the test payer needs devnet SOL), and a run under load.
+## Devnet, the same day (paid Helius endpoint, about 230 ms away)
+
+| account | tree | window | reveal CU (median) | reveal bytes | commits for 7 payments | press to final (median) |
+|---|---|---|---|---|---|---|
+| E5z6EWC5... | flat | 4 slots | 26,483 | 1,471 | 7 | 4.89 s |
+| 9wBu4wCD... | banded | 4 slots | 17,884 | 751 | 7 | 4.75 s |
+| 8jU1FgZj... | banded | 2 slots | 17,884 | 751 | 7 | 4.79 s |
+
+Sample reveals: flat 4D41AU1m26y4cSGkLKYjmWFhzfYBRtDPJ6z7cf7V6vkbJGUMtrBGvqqzjLi8oAm7UcrirDz5u1psrkg4PV9BmJPo, banded
+4DNNiuPW7uq8yMP7hyAzcQFsEiSxJYpM4zYdXi4ssiCShwY46fsghSUf47gfatHyJHZqbpVQb6BbDz1WrkETuQjk.
+
+On devnet the 2-slot window took 0.3 s off the commit-to-reveal wait (2.01 s against 2.33 s) but nothing off the total:
+the time for the commit to land (about 1.8 to 1.9 s from this machine) dominates. The window is not worth its risk here.
+
+Not yet done: a run under load.
 
 Logs: `edgenet-flat-dcom4.log`, `edgenet-banded-dcom4.log`, `edgenet-banded-dcom2.log`.
