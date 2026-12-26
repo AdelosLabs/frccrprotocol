@@ -160,6 +160,19 @@ pub fn recovery_delay(p: &fr::Params) -> u64 {
 /// The live session found on chain: its key, its fields, and the epoch it belongs to.
 pub struct Live { pub key: SessionKey, pub session: Session, pub epoch: u32 }
 
+/// The parameters to switch to, if the account on chain was registered with others than `mine`: `None` when they
+/// already match (or the account does not decode yet), the account's own when every finalized provider agrees on them
+/// under the same cluster tag, and an error (so nothing is committed) otherwise.
+fn registered_params(mine: &fr::Params, latest: &[u8], fin: Option<&[u8]>) -> Result<Option<fr::Params>, String> {
+    let Some(v) = decode_vault(latest) else { return Ok(None) };
+    if v.params == *mine { return Ok(None); }
+    match fin.and_then(decode_vault).map(|f| f.params).filter(|p| *p == v.params) {
+        Some(p) if p.cluster == mine.cluster => Ok(Some(p)),
+        Some(_) => Err("the account was registered on another cluster".into()),
+        None => Err("the account's settings are not final on every provider yet: wait".into()),
+    }
+}
+
 pub struct Engine {
     wallet: Wallet,
     payer: SigningKey,
@@ -313,12 +326,31 @@ impl Engine {
         if let Some(f) = self.on_burn.as_mut() { f(&b); }
     }
 
+    /// An account keeps the parameters it was registered with; the wallet's defaults only shape new accounts. When the
+    /// account on chain carries other parameters (made under older defaults, say flat instead of banded), take them, but
+    /// only from the finalized view every provider agrees on and only under the same cluster tag. Until then nothing is
+    /// committed: a commitment under the wrong parameter hash can never be revealed and would burn a paid attempt.
+    fn match_params(&mut self, latest: &[u8], fin: Option<&[u8]>) -> Result<(), String> {
+        if let Some(p) = registered_params(&self.wallet.params, latest, fin)? { self.wallet.set_params(p); }
+        Ok(())
+    }
+
+    /// `match_params` outside a request: for reads and actions that build trees before any `step`.
+    pub fn sync_params(&mut self) -> Result<(), String> {
+        let (latest, fin) = self.views()?;
+        match latest {
+            Some((lb, _)) => self.match_params(&lb, fin.as_ref().map(|(b, _)| b.as_slice())),
+            None => Ok(()),
+        }
+    }
+
     /// One decision from the chain as it is now.
     pub fn step(&mut self, req: &Request, next: Option<&Request>) -> Result<Step, String> {
         let t0 = Instant::now();
         let (latest, fin) = self.views()?;
         trace(t0, "  views", "");
         let Some((lbytes, slot)) = latest else { return Ok(Step::Waiting) };
+        self.match_params(&lbytes, fin.as_ref().map(|(b, _)| b.as_slice()))?;
         let kind = req.kind.encode();
         let fin_ref = fin.as_ref().map(|(b, f)| (b.as_slice(), *f));
         let decision = self.wallet.decide(req.id, &kind, (&lbytes, slot), fin_ref).map_err(|e| format!("wallet: {e:?}"))?;
@@ -561,6 +593,7 @@ impl Engine {
     /// account holds. False once the keys were changed elsewhere (a rotation from another device, or a recovery).
     /// The tree is cached per key set and cell, so calling this on every read costs one tree build per action.
     pub fn key_current(&mut self) -> Result<bool, String> {
+        self.sync_params()?;
         let (_, _, t) = self.now()?;
         let tr = if self.wallet.track == fr::TRACK_RECOVERY { t.v.rec } else { t.v.main };
         Ok(self.wallet.root(t.v.epoch, tr.i).map_err(|e| e.to_string())? == tr.root)
@@ -569,6 +602,7 @@ impl Engine {
     /// Start a recovery claim with this engine's recovery key (an engine built on the recovery track). The account
     /// moves to its recovery track once the wait is over (`finish_claim`), unless the everyday key acts first.
     pub fn start_claim(&mut self) -> Result<String, String> {
+        self.sync_params()?;
         if self.wallet.track != fr::TRACK_RECOVERY { return Err("only the recovery key can start a claim".into()); }
         let (epoch, i, j) = self.bare_recovery()?;
         let (s, hd, path) = self.wallet.claim_parts(epoch, i, j).map_err(|e| e.to_string())?;
@@ -600,6 +634,7 @@ impl Engine {
     /// Veto with this device's key: the held action and any heir claim are cancelled, and from the recovery key the
     /// account locks until new keys are set. It retires the current attempt, so it is refused on a cell's last one.
     pub fn veto(&mut self) -> Result<String, String> {
+        self.sync_params()?;
         let (bytes, _, t) = self.now()?;
         if t.v.mode != frccr_wallet::MODE_MAIN { return Err("the account is not on its main track".into()); }
         if frccr_wallet::alarms::guard_region(&bytes).is_none() { return Err("this account's program has no veto".into()); }
@@ -713,6 +748,7 @@ impl Engine {
     /// Swap on the route of quote `q` (crate::swap): the token accounts it needs are created first by the fee payer,
     /// then the account's hash-only key commits to the route and reveals it, bound to the quote's outcome.
     pub fn swap(&mut self, fetch: crate::swap::Fetch, q: &crate::swap::Quote, timeout: Duration) -> Result<Outcome, String> {
+        self.sync_params()?;
         let route = crate::swap::route(fetch, q, &self.vault).map_err(|e| format!("{e:?}"))?;
         let p = self.wallet.params;
         let path_len = (0..u32::try_from(p.attempts()).unwrap_or(u32::MAX)).filter_map(|j| p.path_len(j)).max().unwrap_or(0);
@@ -767,6 +803,7 @@ impl Engine {
     /// the rotation may still land, and then only the new keys open the account. When it is done the engine works
     /// with the new main key on the main track.
     pub fn rotate(&mut self, main: fr::Key, recovery: fr::Key, timeout: Duration) -> Result<Outcome, String> {
+        self.sync_params()?;
         let (_, _, t) = self.now()?;
         if t.v.mode == MODE_FROZEN { return Err("the account is frozen".into()); }
         if t.track != self.wallet.track {
@@ -967,6 +1004,26 @@ pub fn enroll(main: &mut Wallet, rec: &mut Wallet, payer: &SigningKey, rpc: &Rpc
 mod tests {
     use super::*;
     fn acc(d: &[u8], slot: u64) -> Option<Account> { Some(Account { data: d.to_vec(), lamports: 0, slot, owner: String::new() }) }
+
+    #[test]
+    fn an_account_keeps_the_parameters_it_was_registered_with() {
+        use frccr_wallet::{encode_vault, Track, Vault};
+        let flat = fr::Params { cluster: [7; 32], a_log2: 16, m: 8, dcom: 4, drev: 150, d0: 1_000_000, g: 256, cap: 10 };
+        let banded = fr::Params { a_log2: fr::SHAPE_BANDED | 16, ..flat };
+        let other_cluster = fr::Params { cluster: [8; 32], ..flat };
+        let vault = |p: fr::Params| encode_vault(&Vault { label: [1; 32], params: p, epoch: 0, mode: 0, main: Track { i: 0, j: 0, root: [0; 48] },
+            rec: Track { i: 0, j: 0, root: [0; 48] }, open_at: u64::MAX, c: vec![], recent: vec![] });
+        let (old, new_one, foreign) = (vault(flat), vault(banded), vault(other_cluster));
+        // a new default meets an older flat account: switch only once the finalized view agrees
+        assert_eq!(registered_params(&banded, &old, Some(&old)), Ok(Some(flat)));
+        assert!(registered_params(&banded, &old, None).is_err(), "nothing final yet: wait, commit nothing");
+        assert!(registered_params(&banded, &old, Some(&new_one)).is_err(), "latest and finalized disagree: wait");
+        // already matching, or not decodable yet: keep what we have
+        assert_eq!(registered_params(&banded, &new_one, Some(&new_one)), Ok(None));
+        assert_eq!(registered_params(&banded, &[0u8; 3], None), Ok(None));
+        // never adopt parameters registered under another cluster tag
+        assert!(registered_params(&flat, &foreign, Some(&foreign)).is_err());
+    }
 
     #[test]
     fn only_refusals_that_cannot_change_end_a_request() {

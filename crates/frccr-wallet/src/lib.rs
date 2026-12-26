@@ -199,6 +199,15 @@ impl Wallet {
         Wallet { key, label, track, params, program, cache: HashMap::new() }
     }
 
+    /// Take the parameters the account was registered with. Every tree built under the old ones is wiped, since a
+    /// commitment or reveal made with the wrong parameter hash can never verify.
+    pub fn set_params(&mut self, params: Params) {
+        if params != self.params {
+            self.wipe_cache();
+            self.params = params;
+        }
+    }
+
     pub fn ctx(&self, epoch: u32, i: u64, j: u32) -> fr::Ctx {
         fr::Ctx { params_hash: self.params.hash(), cluster: self.params.cluster, program: self.program, label: self.label, epoch, track: self.track, i, j }
     }
