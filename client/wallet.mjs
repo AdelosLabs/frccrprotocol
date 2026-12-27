@@ -5,7 +5,7 @@
 import { appendTransactionMessageInstructions, createSolanaRpc, createTransactionMessage, getBase64EncodedWireTransaction,
   getSignatureFromTransaction, pipe, setTransactionMessageFeePayerSigner, setTransactionMessageLifetimeUsingBlockhash,
   signTransactionMessageWithSigners, setTransactionMessageConfig, setTransactionMessageComputeUnitPrice, AccountRole, address,
-  createSolanaRpcSubscriptions, getAddressDecoder } from '@solana/kit';
+  createSolanaRpcSubscriptions, getAddressDecoder, compileTransaction, getTransactionEncoder } from '@solana/kit';
 import * as F from './frccr.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -45,7 +45,9 @@ const recent = new Map(); // signature -> when it was sent
 
 /** The most a legacy or v0 transaction may hold on the wire. */
 export const LEGACY_MAX = 1232;
-const wireLen = (b64) => (b64.length * 3) / 4 - (b64.endsWith('==') ? 2 : b64.endsWith('=') ? 1 : 0);
+// wire size of the unsigned transaction: signatures are fixed-size slots, so signing does not change it, and a
+// wallet-adapter or hardware signer is asked once, for the transaction that is sent
+const wireSize = (m) => getTransactionEncoder().getSizeFromValue(compileTransaction(m));
 
 async function sendOnce(rpc, payer, ixs, { version = 0, cu = 200_000, also = [], fee = 0, trace = null, subs = null } = {}) {
   const t0 = Date.now(); const mark = (k) => { if (trace) trace.push([k, Date.now() - t0]); };
@@ -61,7 +63,7 @@ async function sendOnce(rpc, payer, ixs, { version = 0, cu = 200_000, also = [],
   // v0, and v1 (4,096 bytes) only when it does not
   if (version === 'auto') {
     version = 0;
-    try { if (wireLen(getBase64EncodedWireTransaction(await signTransactionMessageWithSigners(build(bh)))) > LEGACY_MAX) version = 1; }
+    try { if (wireSize(build(bh)) > LEGACY_MAX) version = 1; }
     catch { version = 1; }
     mark(`v${version}`);
   }

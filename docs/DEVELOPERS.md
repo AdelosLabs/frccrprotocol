@@ -23,8 +23,9 @@ FRCCR_RPC=https://your-devnet-rpc PAYER=~/.config/solana/id.json node quickstart
 ```
 
 It makes an account with the banded tree, registers it, funds it with 0.05 SOL and pays 0.01 SOL out of it. On
-26 December 2026, from a packed tarball installed into an empty folder, the payment was final in 6.7 seconds:
-`committed > waiting > revealed > done`.
+26 December 2026, from a packed tarball installed into an empty folder, the payment was final in 6.5 seconds, its
+reveal an ordinary 709-byte transaction: `committed > revealed > done` (a `waiting` step shows when the window's
+close is not yet final).
 
 ## What trips people up
 
@@ -34,8 +35,10 @@ It makes an account with the banded tree, registers it, funds it with 0.05 SOL a
   payment.
 - **Give `finalRpcs` more than one provider.** A credential is released only when every one of them shows the same
   finalized account.
-- **Reveals are v1 transactions** (up to 4,096 bytes) by default: the finality proof does not fit a legacy one. Pass
-  `txVersion: 0` only on a cluster without v1, and expect flat-tree reveals to fail there.
+- **Reveals use the ordinary format when they fit** (1,232 bytes; a banded attempt-0 reveal does, at about 709) and
+  the 4,096-byte v1 format when they don't (a flat-tree reveal with its finality proof, about 1,439). Ordinary
+  transactions are the ones every wallet, explorer and indexer reads. Pass `txVersion: 0` only on a cluster without
+  v1, and expect flat-tree reveals to fail there.
 - **Keys are 64 bytes.** Keep the recovery key off the device that holds the main key.
 
 To make your own program accept an FR-CCR account as its authority, see [INTEGRATE.md](INTEGRATE.md).
