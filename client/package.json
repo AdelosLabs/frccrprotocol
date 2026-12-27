@@ -1,5 +1,5 @@
 {
-  "name": "frccr-client",
+  "name": "@adeloslabs/frccr",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -12,9 +12,22 @@
     "frccr": "cli.mjs"
   },
   "exports": {
-    ".": "./frccr.mjs",
-    "./wallet": "./wallet.mjs",
-    "./wasm-wallet": "./wasm-wallet.mjs"
+    ".": {
+      "types": "./types/frccr.d.ts",
+      "default": "./frccr.mjs"
+    },
+    "./wallet": {
+      "types": "./types/wallet.d.ts",
+      "default": "./wallet.mjs"
+    },
+    "./wasm-wallet": {
+      "types": "./types/wasm-wallet.d.ts",
+      "default": "./wasm-wallet.mjs"
+    },
+    "./enroll": {
+      "types": "./types/enroll.d.ts",
+      "default": "./enroll.mjs"
+    }
   },
   "files": [
     "frccr.mjs",
@@ -22,13 +35,30 @@
     "wasm-wallet.mjs",
     "enroll.mjs",
     "cli.mjs",
-    "frccr_wasm.wasm"
+    "frccr_wasm.wasm",
+    "types/",
+    "README.md"
   ],
   "license": "Apache-2.0",
   "author": "Adelos Labs <info@adeloslabs.com>",
   "repository": {
     "type": "git",
-    "url": "https://github.com/adeloslabs/frccrprotocol.git",
+    "url": "https://github.com/AdelosLabs/frccrprotocol.git",
     "directory": "client"
+  },
+  "types": "./types/frccr.d.ts",
+  "engines": {
+    "node": ">=20"
+  },
+  "keywords": [
+    "solana",
+    "post-quantum",
+    "hash-based",
+    "wallet",
+    "account-abstraction"
+  ],
+  "homepage": "https://github.com/AdelosLabs/frccrprotocol/blob/main/docs/DEVELOPERS.md",
+  "publishConfig": {
+    "access": "public"
   }
 }

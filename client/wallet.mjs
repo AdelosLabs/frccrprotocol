@@ -5,10 +5,13 @@
 import { appendTransactionMessageInstructions, createSolanaRpc, createTransactionMessage, getBase64EncodedWireTransaction,
   getSignatureFromTransaction, pipe, setTransactionMessageFeePayerSigner, setTransactionMessageLifetimeUsingBlockhash,
   signTransactionMessageWithSigners, setTransactionMessageConfig, setTransactionMessageComputeUnitPrice, AccountRole, address,
-  createSolanaRpcSubscriptions } from '@solana/kit';
+  createSolanaRpcSubscriptions, getAddressDecoder } from '@solana/kit';
 import * as F from './frccr.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// an action names accounts as 32 bytes (they are inside the signed action); the transaction needs them as addresses
+const ad = getAddressDecoder();
+const addrOf = (given, bytes) => given ?? ad.decode(bytes);
 
 /** Send instructions in one transaction paid by `payer`; resolve with { ok, err, sig } once confirmed or failed. */
 /** `fee` is a priority fee in micro-lamports per compute unit (0 for none). */
@@ -200,13 +203,13 @@ export class Wallet {
     // a bound's watched accounts follow the action's own, and come before a solo's sysvar
     if (kind.type === 'bound') {
       const inner = kind.inner.type === 'solo' ? kind.inner.inner : kind.inner;
-      return [...this.remaining(inner), ...kind.expect.map((e) => ({ address: e.address, role: AccountRole.READONLY })),
+      return [...this.remaining(inner), ...kind.expect.map((e) => ({ address: addrOf(e.address, e.account), role: AccountRole.READONLY })),
         ...(kind.inner.type === 'solo' ? [{ address: F.INSTRUCTIONS_SYSVAR, role: AccountRole.READONLY }] : [])];
     }
     if (kind.type === 'tip') return [{ address: kind.toAddress ?? this.payer.address, role: AccountRole.WRITABLE }];
-    if (kind.type === 'transfer') return [{ address: kind.toAddress, role: AccountRole.WRITABLE }];
-    if (kind.type === 'invoke') return [{ address: kind.programAddress, role: AccountRole.READONLY },
-      ...kind.metas.map((m) => ({ address: m.address, role: m.isWritable ? AccountRole.WRITABLE : AccountRole.READONLY }))];
+    if (kind.type === 'transfer') return [{ address: addrOf(kind.toAddress, kind.to), role: AccountRole.WRITABLE }];
+    if (kind.type === 'invoke') return [{ address: addrOf(kind.programAddress, kind.program), role: AccountRole.READONLY },
+      ...kind.metas.map((m) => ({ address: addrOf(m.address, m.pubkey), role: m.isWritable ? AccountRole.WRITABLE : AccountRole.READONLY }))];
     return [];
   }
 
@@ -278,7 +281,9 @@ export class Wallet {
           const n = i + 1, cn = this.ctx(T.epoch, n, 0);
           ixs.push(F.ixCommit(vault, this.payer, this.track, n, 0, F.commitment(cn, this.action(T, n, next), F.secret(this.key, cn))));
         }
-        const r = await send(this.rpcC, this.payer, ixs, { version: this.txVersion ?? 0, also: this.sendAlso, fee: this.fee, subs: this.subs });
+        // a reveal with its finality proof outgrows a legacy transaction, so it goes as a v1 (4096-byte) transaction
+        // unless the caller asks otherwise; a reveal that cannot be sent lets its attempt die
+        const r = await send(this.rpcC, this.payer, ixs, { version: this.txVersion ?? 1, also: this.sendAlso, fee: this.fee, subs: this.subs });
         if (!r.ok) { this.lastRevealErr = r.err; (this.revealErrs ??= []).push(r.err); }
         out = r.ok ? 'revealed' : out;
       }
