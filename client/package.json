@@ -57,7 +57,7 @@
     "wallet",
     "account-abstraction"
   ],
-  "homepage": "https://github.com/AdelosLabs/frccrprotocol/blob/main/docs/DEVELOPERS.md",
+  "homepage": "https://adeloslabs.com",
   "publishConfig": {
     "access": "public"
   },
