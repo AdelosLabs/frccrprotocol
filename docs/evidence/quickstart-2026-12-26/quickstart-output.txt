@@ -1,4 +1,4 @@
-# examples/js/quickstart.mjs, from @adeloslabs/frccr 0.1.0 packed at commit 86dd88f and installed into an empty
+# examples/js/quickstart.mjs, from @adeloslabs/frccr 0.1.0 packed at commit 94702d8 and installed into an empty
 # folder. flat.mjs is the same file with `a_log2: F.SHAPE_BANDED | 16` changed to `a_log2: 16`.
 # RPC: paid Helius devnet endpoint (key removed). Payer: a test keypair.
 

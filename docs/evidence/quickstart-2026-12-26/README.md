@@ -1,7 +1,7 @@
 # Quickstart on devnet, 26 December 2026
 
 The two-minute path in [DEVELOPERS.md](../../DEVELOPERS.md), run the way a developer would: the npm package packed at
-commit 86dd88f, installed into an empty folder, `examples/js/quickstart.mjs` run against devnet. Program
+commit 94702d8, installed into an empty folder, `examples/js/quickstart.mjs` run against devnet. Program
 `678bTbvbirVyS7wgcpARR2jkMN4B2bjoBPujw6MoVgLe`. A second run used the flat tree, to see the other side of the format
 choice. Every transaction was read back from the cluster at finalized commitment afterwards.
 
