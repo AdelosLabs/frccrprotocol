@@ -5,8 +5,8 @@
   "type": "module",
   "description": "FR-CCR: hash-only, post-quantum account authorization for Solana. SDK, stateless wallet (Rust core via WebAssembly) and CLI",
   "dependencies": {
-    "@noble/hashes": "1.8.0",
-    "@solana/kit": "8.6.0"
+    "@noble/hashes": "^1.8.0",
+    "@solana/kit": "^8.6.0"
   },
   "bin": {
     "frccr": "cli.mjs"
@@ -60,5 +60,8 @@
   "homepage": "https://github.com/AdelosLabs/frccrprotocol/blob/main/docs/DEVELOPERS.md",
   "publishConfig": {
     "access": "public"
+  },
+  "scripts": {
+    "prepack": "test -f frccr_wasm.wasm || (echo 'frccr_wasm.wasm is missing: run bash scripts/build-wasm.sh from the repository root first' >&2 && exit 1)"
   }
 }

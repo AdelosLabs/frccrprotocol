@@ -9,7 +9,9 @@ repository = "https://github.com/AdelosLabs/frccrprotocol"
 homepage = "https://github.com/AdelosLabs/frccrprotocol"
 readme = "README.md"
 keywords = ["solana", "post-quantum", "hash-based", "merkle", "cryptography"]
-categories = ["cryptography", "no-std"]
+categories = ["cryptography"]
+# the cross-language vectors live at the repository root; these tests run there, not from the published crate
+exclude = ["tests/vectors.rs", "tests/banded_vectors.rs", "tests/guard_vectors.rs"]
 
 [dependencies]
 solana-keccak-hasher = { workspace = true }

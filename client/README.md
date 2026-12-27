@@ -43,7 +43,9 @@ const out = await wallet.run({ requestId, kind: { type: 'transfer', to, lamports
 - **More than one provider for `finalRpcs`.** Rule D waits until every one of them shows the same finalized account.
 - **Keys are 64 bytes.** Keep the recovery key off the device.
 
-Program (devnet and edgenet): `678bTbvbirVyS7wgcpARR2jkMN4B2bjoBPujw6MoVgLe`. Specification, proofs and audits:
+**Prototype, not audited.** The checks so far are automated (proofs, property tests, fuzzing, cross-language vectors); no outside firm has reviewed it.
+
+Program (devnet and edgenet): `678bTbvbirVyS7wgcpARR2jkMN4B2bjoBPujw6MoVgLe`. Specification, proofs and the automated checks:
 https://github.com/AdelosLabs/frccrprotocol
 
 Apache-2.0. Adelos Labs.

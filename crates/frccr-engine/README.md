@@ -9,4 +9,6 @@ https://github.com/AdelosLabs/frccrprotocol
 
 The JavaScript SDK is the `@adeloslabs/frccr` npm package.
 
+**Prototype, not audited.** The checks so far are automated: proofs, property tests, fuzzing and the vectors.
+
 Apache-2.0. Adelos Labs.

@@ -112,8 +112,8 @@ export class WasmWallet extends Wallet {
       if (this.onReveal && this.onReveal(ix, { i: Number(R.i), j: R.j, s: R.secret }) === false) return 'withheld';
       const ixs = [ix];
       if (d.nextCommit) { const C = d.nextCommit; ixs.push(F.ixCommit(vault, this.payer, C.track, C.i, C.j, C.digest)); }
-      // v1 by default: a reveal with its finality proof outgrows a legacy transaction (see wallet.mjs)
-      const r = await send(this.rpcC, this.payer, ixs, { version: this.txVersion ?? 1, also: this.sendAlso, fee: this.fee });
+      // the ordinary format when it fits, v1 when it does not (see wallet.mjs)
+      const r = await send(this.rpcC, this.payer, ixs, { version: this.txVersion ?? 'auto', also: this.sendAlso, fee: this.fee });
       if (!r.ok) this.lastRevealErr = r.err;
       out = r.ok ? 'revealed' : out;
     }

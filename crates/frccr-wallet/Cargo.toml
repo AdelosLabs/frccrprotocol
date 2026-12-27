@@ -9,7 +9,7 @@ repository = "https://github.com/AdelosLabs/frccrprotocol"
 homepage = "https://github.com/AdelosLabs/frccrprotocol"
 readme = "README.md"
 keywords = ["solana", "post-quantum", "wallet", "hash-based"]
-categories = ["cryptography", "no-std"]
+categories = ["cryptography"]
 
 [dependencies]
 frccr-core = { version = "0.1.0", path = "../frccr-core" }

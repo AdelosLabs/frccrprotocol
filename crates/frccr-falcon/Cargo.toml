@@ -10,6 +10,8 @@ homepage = "https://github.com/AdelosLabs/frccrprotocol"
 readme = "README.md"
 keywords = ["falcon", "fn-dsa", "post-quantum", "solana", "session-keys"]
 categories = ["cryptography"]
+# the cross-language vectors live at the repository root; these tests run there, not from the published crate
+exclude = ["tests/vectors.rs"]
 
 [dependencies]
 frccr-core = { version = "0.1.0", path = "../frccr-core" }

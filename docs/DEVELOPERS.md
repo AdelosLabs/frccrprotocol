@@ -7,7 +7,7 @@ What a developer installs, the shortest path to a working account, and how relea
 | Package | What it is | Use it for |
 |---|---|---|
 | `@adeloslabs/frccr` (npm) | JavaScript SDK with TypeScript types: encodings, instruction builders, decoders, the stateless wallet, the Rust core as WebAssembly, and the `frccr` command | apps, scripts, backends |
-| `frccr-core` (crate) | hashing, encodings, flat and banded trees, canonical actions; `no_std` | anything that must agree with the program byte for byte |
+| `frccr-core` (crate) | hashing, encodings, flat and banded trees, canonical actions | anything that must agree with the program byte for byte |
 | `frccr-wallet` (crate) | the wallet's decisions (Rules D and D2) with no I/O | native and embedded wallets |
 | `frccr-engine` (crate) | multi-provider RPC, transactions and the commit, wait, reveal loop around `frccr-wallet` | native apps and services |
 | `frccr-fnvrfy` (crate) | FN-DSA-512 verification sized for the Solana VM | programs that check Falcon signatures |
@@ -42,12 +42,15 @@ To make your own program accept an FR-CCR account as its authority, see [INTEGRA
 
 ## Releasing (maintainers)
 
-Releases are cut from the public repository only.
+Releases are cut from the public repository only. Everything is a prototype and not audited, and every package page
+says so.
 
-npm, from `client/`:
-1. `bash scripts/build-wasm.sh` so the bundled core matches the crates.
-2. `npm pack`, install the tarball into an empty folder and run `examples/js/quickstart.mjs` on devnet.
-3. Remove `"private": true` (it is there so nothing is published by accident), bump the version, `npm publish`.
+npm:
+1. From the repository root, `bash scripts/build-wasm.sh` so the bundled core matches the crates. `npm pack` refuses
+   to run without it.
+2. In `client/`, `npm pack`, install the tarball into an empty folder and run `examples/js/quickstart.mjs` on devnet.
+3. Remove `"private": true` (it is there so nothing is published by accident) and `npm publish`. For later releases,
+   bump the version first.
 
 crates.io, from the workspace root, with Cargo 1.90 or later (it packages crates that depend on each other in one go):
 1. `cargo package -p frccr-core -p frccr-wallet -p frccr-fnvrfy -p frccr-falcon -p frccr-engine` builds each crate

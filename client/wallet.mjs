@@ -43,6 +43,10 @@ async function blockhash(rpc) {
 const RECENT_MS = 90_000;
 const recent = new Map(); // signature -> when it was sent
 
+/** The most a legacy or v0 transaction may hold on the wire. */
+export const LEGACY_MAX = 1232;
+const wireLen = (b64) => (b64.length * 3) / 4 - (b64.endsWith('==') ? 2 : b64.endsWith('=') ? 1 : 0);
+
 async function sendOnce(rpc, payer, ixs, { version = 0, cu = 200_000, also = [], fee = 0, trace = null, subs = null } = {}) {
   const t0 = Date.now(); const mark = (k) => { if (trace) trace.push([k, Date.now() - t0]); };
   const build = (bh) => pipe(createTransactionMessage({ version }), (m) => setTransactionMessageFeePayerSigner(payer, m),
@@ -53,6 +57,14 @@ async function sendOnce(rpc, payer, ixs, { version = 0, cu = 200_000, also = [],
       : fee > 0 ? setTransactionMessageComputeUnitPrice(BigInt(fee), m) : m));
   let bh = await blockhash(rpc);
   mark('blockhash');
+  // 'auto': the ordinary v0 format whenever the transaction fits it, since every wallet, explorer and indexer reads
+  // v0, and v1 (4,096 bytes) only when it does not
+  if (version === 'auto') {
+    version = 0;
+    try { if (wireLen(getBase64EncodedWireTransaction(await signTransactionMessageWithSigners(build(bh)))) > LEGACY_MAX) version = 1; }
+    catch { version = 1; }
+    mark(`v${version}`);
+  }
   let tx, sig;
   for (let tries = 0; ; tries++) {
     tx = await signTransactionMessageWithSigners(build(bh));
@@ -281,9 +293,9 @@ export class Wallet {
           const n = i + 1, cn = this.ctx(T.epoch, n, 0);
           ixs.push(F.ixCommit(vault, this.payer, this.track, n, 0, F.commitment(cn, this.action(T, n, next), F.secret(this.key, cn))));
         }
-        // a reveal with its finality proof outgrows a legacy transaction, so it goes as a v1 (4096-byte) transaction
-        // unless the caller asks otherwise; a reveal that cannot be sent lets its attempt die
-        const r = await send(this.rpcC, this.payer, ixs, { version: this.txVersion ?? 1, also: this.sendAlso, fee: this.fee, subs: this.subs });
+        // the ordinary format when the reveal fits it (a banded attempt-0 reveal does), v1 when it does not (a flat
+        // reveal with its finality proof); a reveal that cannot be sent lets its attempt die
+        const r = await send(this.rpcC, this.payer, ixs, { version: this.txVersion ?? 'auto', also: this.sendAlso, fee: this.fee, subs: this.subs });
         if (!r.ok) { this.lastRevealErr = r.err; (this.revealErrs ??= []).push(r.err); }
         out = r.ok ? 'revealed' : out;
       }

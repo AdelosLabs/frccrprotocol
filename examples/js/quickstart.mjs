@@ -56,5 +56,6 @@ if (!out.done) console.log('last reveal error:', wallet.lastRevealErr ?? 'none',
 
 // 6. Read the account back.
 const acc = await rpc.getAccountInfo(vault, { encoding: 'base64', commitment: 'finalized' }).send();
+if (!acc.value) throw new Error('the account is not finalized yet; read it again in a few seconds');
 const v = F.decodeVault(Buffer.from(acc.value.data[0], 'base64'));
 console.log('balance', Number(acc.value.lamports) / 1e9, 'SOL; main track at cell', v.main.i, 'attempt', v.main.j, '; banded', F.banded(v.params));

@@ -5,7 +5,9 @@ import type { Bytes, Kind, Params, Track } from './frccr.js';
 export { address } from '@solana/kit';
 
 export interface SendResult { ok: boolean; err?: string; sig?: string }
-export interface SendOptions { fee?: number; [k: string]: unknown }
+export interface SendOptions { fee?: number; version?: 'auto' | 0 | 1 | 2; [k: string]: unknown }
+/** The most a legacy or v0 transaction may hold on the wire, in bytes. */
+export const LEGACY_MAX: 1232;
 /** Send instructions in one transaction paid by `payer`. Never throws: failures come back as { ok: false, err }. */
 export function send(rpc: unknown, payer: TransactionSigner, ixs: Instruction[], opts?: SendOptions): Promise<SendResult>;
 /** The program's custom error code in a failed result, or null. */
@@ -40,8 +42,9 @@ export interface WalletOptions {
   sendRpcs?: string[];
   /** Pays fees and deposits. A relayer: holds no authority over the account. */
   payer: TransactionSigner;
-  /** Transaction version for reveals: 1 (default) for the 4096-byte v1 format a reveal with its finality proof needs. */
-  txVersion?: 0 | 1 | 2;
+  /** Transaction version for reveals. 'auto' (default): the ordinary v0 format when the reveal fits 1,232 bytes, which
+   * every reader decodes, and the 4,096-byte v1 format only when it does not. */
+  txVersion?: 'auto' | 0 | 1 | 2;
   /** Starting priority fee, micro-lamports per compute unit. */
   fee?: number;
   /** When this wallet opens a window, fill it in the same transaction. */
