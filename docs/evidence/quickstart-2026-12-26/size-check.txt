@@ -1,0 +1,6 @@
+data 0 v0: unsigned 171, signed 171 same
+data 0 v1: unsigned 178, signed 178 same
+data 300 v0: unsigned 472, signed 472 same
+data 300 v1: unsigned 478, signed 478 same
+data 1100 v0: unsigned 1272, signed 1272 same
+data 1100 v1: unsigned 1278, signed 1278 same

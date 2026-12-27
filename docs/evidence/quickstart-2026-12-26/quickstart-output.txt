@@ -1,0 +1,13 @@
+# examples/js/quickstart.mjs, from @adeloslabs/frccr 0.1.0 packed at commit 86dd88f and installed into an empty
+# folder. flat.mjs is the same file with `a_log2: F.SHAPE_BANDED | 16` changed to `a_log2: 16`.
+# RPC: paid Helius devnet endpoint (key removed). Payer: a test keypair.
+
+== banded (quickstart.mjs as published)
+account E5dAHEhWZyA39ojvY9fZen9T6CahiVaZzmUxwAdnr4Fr
+paid, final in 6.5 s committed > revealed > done
+balance 0.053389475 SOL; main track at cell 1n attempt 0 ; banded true
+
+== flat
+account 5ygVWLUkCqu1Pm7hyh9dCumsbY76fP1oUYnh6PZqHHb3
+paid, final in 6.7 s committed > waiting > revealed > done
+balance 0.053389475 SOL; main track at cell 1n attempt 0 ; banded false

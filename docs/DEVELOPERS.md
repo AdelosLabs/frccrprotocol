@@ -25,7 +25,8 @@ FRCCR_RPC=https://your-devnet-rpc PAYER=~/.config/solana/id.json node quickstart
 It makes an account with the banded tree, registers it, funds it with 0.05 SOL and pays 0.01 SOL out of it. On
 26 December 2026, from a packed tarball installed into an empty folder, the payment was final in 6.5 seconds, its
 reveal an ordinary 709-byte transaction: `committed > revealed > done` (a `waiting` step shows when the window's
-close is not yet final).
+close is not yet final). The log and every transaction are in
+[evidence/quickstart-2026-12-26](evidence/quickstart-2026-12-26/).
 
 ## What trips people up
 
