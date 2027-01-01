@@ -77,9 +77,19 @@ adds the fix for lamports a stranger sends to a record address before it exists 
 program's upgrade authority, so for a few minutes the authority went out of the record and came back: `give` to the
 hub key, `program-metadata write idl`, `solana program set-upgrade-authority` to `frccr-self`, then `take`. The IDL
 read back from chain matches `idl/frccr.json` exactly. A later IDL change repeats the same four steps; they were repeated
-later on 21 December for the new veto description, and the read-back matched again.
+later on 21 December for the new veto description, and the read-back matched again. On 1 January 2027 they were
+repeated for the quantum-strict release (error 6017, the reveal's witnesses, and error 6038, which had been missing);
+the read-back matched, the metadata account has no extra authority, and the program hash stayed `12af4797...`.
+That time the window was 45 seconds, from 11:52:58 to 11:53:43 UTC, and for those 45 seconds the upgrade authority
+was the hub key `Hk3Eo6rZJSeSD1MMXmwyaVRFiSrrYMCq686Q3XzL6D44`, an ordinary Ed25519 key. The four transactions:
+`give` `3SWzvbatqAWZDDgQ4uT6CfboYC5CRgV6zZQ5gxUS8Zik7J3R7uVufXjR8Qy73sc1fzUbyrckeEVT5qw6tfguhUBR` (11:52:58), the IDL
+write `3swry3NnskN2eepXtNicJ6UjvM6MjdHGJN6iNyFRvUjjVcqTrucj2kSLgS8XRG5KuZUFP9ELvUAXBg5UwVrDPPEf` (11:53:31), the
+authority back to `frccr-self` `25tUEX2JXG4PUAeuegF8WEbf6BLDnHPrnhyBboysYD5JRQc2GsP3XiPeaD9J6skiU4oBNQvsvz3FFHrRqE2iYuwp`
+(11:53:34) and `take` `4ighUwmfcRyDfXNNtRZVJXcGP17yiHm6hprVk1a1d7ob9qgytgZvm2Vj4eUYS2UaK2nhMoFaYpadSKAkSY2Vv9Ny`
+(11:53:43).
 
 `bash scripts/upgrader-devnet.sh`, once. It builds both programs verifiably (the upgrader's hash is `7ecfe236...`
 since 21 December 2026, the same on every build), deploys the upgrader from `target/verifiable/frccr_upgrader.so`, has `frccr-self` protect it,
 and puts FR-CCR under it with `take`. Each step checks what is already done, so it can be rerun. After that, FR-CCR's
-own upgrades are `bash scripts/verified-build.sh --deploy`, and no ordinary key holds its authority at any point.
+own upgrades are `bash scripts/verified-build.sh --deploy`, and no ordinary key holds its authority at any point
+during an upgrade; republishing the IDL still needs it briefly (above).

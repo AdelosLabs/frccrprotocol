@@ -526,8 +526,8 @@
       "docs": [
         "Open an eligible digest with the attempt's credential and execute the committed action, or, when the account's",
         "policy says it is outside the policy, hold it (docs/GUARD.md): the cell is consumed either way.",
-        "`n_vote`: the first `n_vote` remaining accounts are vote accounts used as a finality witness (the finality",
-        "guard); the rest belong to the action. A held action uses none of them."
+        "`n_vote`: the first `n_vote` remaining accounts are the finality witnesses (the finality guard): vote accounts,",
+        "Afterglow's checkpoint, the epoch-stakes table (docs/QUANTUM-STRICT.md); the rest belong to the action. A held action uses none of them."
       ],
       "discriminator": [
         9,
@@ -1195,7 +1195,7 @@
     {
       "code": 6017,
       "name": "NotAVoteAccount",
-      "msg": "a finality witness is not a vote account"
+      "msg": "a finality witness is not a vote account, the Afterglow checkpoint or the epoch-stakes table"
     },
     {
       "code": 6018,
@@ -1296,6 +1296,11 @@
       "code": 6037,
       "name": "NoAttemptToSpare",
       "msg": "this key has no attempt to spare for a veto"
+    },
+    {
+      "code": 6038,
+      "name": "CallBrokeRule",
+      "msg": "a call changed an account the vault controls beyond what the guard allows"
     }
   ],
   "types": [

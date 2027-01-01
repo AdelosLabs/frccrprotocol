@@ -5,7 +5,7 @@
 import { appendTransactionMessageInstructions, createSolanaRpc, createTransactionMessage, getBase64EncodedWireTransaction,
   getSignatureFromTransaction, pipe, setTransactionMessageFeePayerSigner, setTransactionMessageLifetimeUsingBlockhash,
   signTransactionMessageWithSigners, setTransactionMessageConfig, setTransactionMessageComputeUnitPrice, AccountRole, address,
-  createSolanaRpcSubscriptions, getAddressDecoder, compileTransaction, getTransactionEncoder } from '@solana/kit';
+  createSolanaRpcSubscriptions, getAddressDecoder, getAddressEncoder, compileTransaction, getTransactionEncoder } from '@solana/kit';
 import * as F from './frccr.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -136,6 +136,27 @@ export const E = { BadParams: 6000, Frozen: 6001, WrongTrack: 6002, NotCurrent: 
   RecoveryExhausted: 6028, HoldBusy: 6029, NotHeld: 6030, NotMature: 6031, Locked: 6032, BadChain: 6033, NoHeir: 6034,
   HeirNotDue: 6035, OutcomeOutOfBounds: 6036, NoAttemptToSpare: 6037, CallBrokeRule: 6038 };
 
+/** Afterglow's post-quantum finality checkpoint (crates/frccr-core/src/afterglow.rs, docs/QUANTUM-STRICT.md). */
+export const AFTERGLOW = { program: 'Afterg1owgMvi2UpoXsuQUsFYPEXR7MXJQfv3T5B1xGQ', latest: '4CMuo1Av846ucgabiWVtL7Kyub6SGjhfXNz1RoZyfXMk' };
+const AG_DISC = Uint8Array.from([0xee, 0x54, 0x39, 0x5b, 0xde, 0x0a, 0xe5, 0xa7]);
+const AG_HEADER = new TextEncoder().encode('afterglow-attestation\x02');
+/** The shortest reveal phase quantum-strict accepts: three checkpoints of 64 slots. */
+export const STRICT_MIN_DREV = F.STRICT_MIN_DREV;
+/** Cell trees a wallet keeps in memory. */
+export const TREE_CACHE = 4;
+/** The epoch-stakes program and its `current` table (crates/frccr-core/src/finality.rs). */
+export const STAKES = { program: 'Stakes3chUwJJn6hX3Ts5oBP9nJCjd6HRRLyFa1mzYH', current: '9rWmn3hLqDRk1o336UPsqCi7hsBys2mAdRcDtMPWDQVa' };
+/** The slot a `Latest` account proves post-quantum final on the cluster with this genesis, or null. */
+export function parseLatest(data, owner, genesis) {
+  if (owner !== AFTERGLOW.program || !(data instanceof Uint8Array) || data.length !== 175 || !genesis || genesis.length !== 32) return null;
+  if (!F.eq(data.subarray(0, 8), AG_DISC) || !F.eq(data.subarray(81, 103), AG_HEADER) || !F.eq(data.subarray(103, 135), genesis)) return null;
+  const dv = new DataView(data.buffer, data.byteOffset, data.length);
+  const slot = dv.getBigUint64(8, true);
+  if (slot === 0n || dv.getBigUint64(135, true) !== slot) return null;
+  return slot;
+}
+const ae = getAddressEncoder();
+
 export class Wallet {
   /**
    * @param {object} o
@@ -152,6 +173,10 @@ export class Wallet {
    *                                   ({ burns, i, j, fee }): someone else's commitments, censorship, or a failed reveal
    * @param {number} [o.fee]           starting priority fee, micro-lamports per compute unit (default 0)
    * @param {boolean} [o.seal]         when this wallet opens a window, fill it in the same transaction (see fillers)
+   * @param {boolean} [o.pqWitnesses]  also pass Afterglow's checkpoint and the stakes table as finality witnesses
+   *                                   (default on; off for a program older than the quantum-strict release)
+   * @param {boolean} [o.quantumStrict] release a secret only once Afterglow's post-quantum checkpoint, read in the same
+   *                                   snapshot as the finalized vault by every provider, is at or past the close
    */
   constructor(o) {
     if (!(o.key instanceof Uint8Array) || o.key.length !== 64) throw new Error('FR-CCR keys are 64 bytes (512 bits)');
@@ -165,14 +190,47 @@ export class Wallet {
     // extra providers every commit and reveal is also broadcast through (docs/REVEAL-TRANSACTION.md, rule 1)
     this.sendAlso = (o.sendRpcs || []).filter((u) => u !== o.rpc).map((u) => createSolanaRpc(u));
     this.trees = new Map();
+    if (F.strict(this.params)) this.quantumStrict = true; // the account requires it on chain: the wallet follows
+    // pass Afterglow's checkpoint and the stakes table as witnesses (on by default since devnet runs the quantum-strict
+    // release, 1 January 2027). An older program refuses them and every reveal waits out the fallback: turn it off
+    // there (edgenet, until its program is upgraded). A strict account always passes them.
+    this.pqWitnesses = (this.pqWitnesses ?? true) || F.strict(this.params);
+    if (this.quantumStrict && Number(this.params.drev) < STRICT_MIN_DREV) throw new Error(`quantum-strict needs a reveal phase of at least ${STRICT_MIN_DREV} slots`);
   }
   async vault() { return (this._v ??= await F.vaultAddress(this.lbl)); }
-  /** The finality witness for the program's guard: the vote accounts of the three largest validators (cached 60 s). */
+  /** The finality witnesses for the program's guard (docs/QUANTUM-STRICT.md), refreshed each minute:
+   * - Afterglow's checkpoint, when it exists and is Afterglow's;
+   * - with the epoch-stakes table for the current epoch: the table itself and its largest vote accounts until they
+   *   hold half the stake (the program needs a third of those at or past the close), at most 24;
+   * - otherwise the vote accounts of the three largest validators, as before.
+   * An account that does not exist is never passed: the program would refuse it. */
   async voteWitnesses() {
     if (this.noWitness) return [];
     if (this._votes && Date.now() - this._votes.t < 60_000) return this._votes.v;
-    const { current } = await this.rpcC.getVoteAccounts().send();
-    const v = [...current].sort((a, b) => (b.activatedStake > a.activatedStake ? 1 : -1)).slice(0, 3).map((x) => x.votePubkey);
+    if (!this.pqWitnesses) {
+      const { current } = await this.rpcC.getVoteAccounts().send();
+      const v = [...current].sort((a, b) => (b.activatedStake > a.activatedStake ? 1 : -1)).slice(0, 3).map((x) => x.votePubkey);
+      this._votes = { t: Date.now(), v };
+      return v;
+    }
+    const [{ value: [cp, tb] }, { epoch }] = await Promise.all([
+      this.rpcC.getMultipleAccounts([AFTERGLOW.latest, STAKES.current], { commitment: 'confirmed', encoding: 'base64' }).send(),
+      this.rpcC.getEpochInfo({ commitment: 'confirmed' }).send()]);
+    const v = [];
+    if (cp && cp.owner === AFTERGLOW.program) v.push(AFTERGLOW.latest);
+    const t = tb && tb.owner === STAKES.program ? Buffer.from(tb.data[0], 'base64') : null;
+    if (t && t.length >= 24 && t.readBigUInt64LE(0) === BigInt(epoch) && t.readUInt16LE(16) > 0) {
+      const n = t.readUInt16LE(16), total = t.readBigUInt64LE(8);
+      v.push(STAKES.current);
+      let sum = 0n;
+      for (let k = 0; k < Math.min(n, 24) && sum * 2n < total; k++) {
+        sum += t.readBigUInt64LE(24 + 8 * k);
+        v.push(ad.decode(t.subarray(24 + 8 * n + 32 * k, 24 + 8 * n + 32 * k + 32)));
+      }
+    } else {
+      const { current } = await this.rpcC.getVoteAccounts().send();
+      v.push(...[...current].sort((a, b) => (b.activatedStake > a.activatedStake ? 1 : -1)).slice(0, 3).map((x) => x.votePubkey));
+    }
     this._votes = { t: Date.now(), v };
     return v;
   }
@@ -180,10 +238,16 @@ export class Wallet {
     const p = this.params;
     return { paramsHash: F.paramsHash(p), cluster: p.cluster, program: F.addrBytes(F.PROGRAM), label: this.lbl, epoch, track: this.track, i, j };
   }
+  // Cell trees, most recently used last. A wallet works on the current cell and the next, so a few are enough; keeping
+  // every cell it ever touched grew without bound (a 2^16-attempt tree is tens of MB: the dare's relay ran out of heap)
   tree(epoch, i) {
     const k = `${epoch}/${i}`;
-    if (!this.trees.has(k)) this.trees.set(k, F.cellTree(this.key, this.ctx(epoch, i, 0), this.params));
-    return this.trees.get(k);
+    let t = this.trees.get(k);
+    if (t) this.trees.delete(k);
+    else t = F.cellTree(this.key, this.ctx(epoch, i, 0), this.params);
+    this.trees.set(k, t);
+    while (this.trees.size > TREE_CACHE) this.trees.delete(this.trees.keys().next().value);
+    return t;
   }
   root(epoch, i) { return this.tree(epoch, i).root; }
 
@@ -195,14 +259,35 @@ export class Wallet {
     if (!acc) return null;
     return { v: F.decodeVault(Buffer.from(acc.data[0], 'base64')), slot };
   }
-  /** Rule D's view: every provider must return identical finalized account bytes; f is the lowest context slot. */
+  /** Rule D's view: every provider must return identical finalized account bytes; f is the lowest context slot. Under
+   * quantum-strict each provider reads the vault and Afterglow's checkpoint in one call (one bank), the checkpoint must
+   * agree too, and pq is the slot it proves (null when it proves nothing). */
   async finalized() {
     const v = await this.vault();
-    const rs = await Promise.all(this.finals.map((r) => r.getAccountInfo(v, { commitment: 'finalized', encoding: 'base64' }).send()));
-    if (rs.some((r) => !r.value)) return null;
-    const d0 = rs[0].value.data[0];
-    if (rs.some((r) => r.value.data[0] !== d0)) return null; // providers disagree: wait
-    return { v: F.decodeVault(Buffer.from(d0, 'base64')), f: rs.reduce((m, r) => (r.context.slot < m ? r.context.slot : m), rs[0].context.slot) };
+    if (!this.quantumStrict) {
+      const rs = await Promise.all(this.finals.map((r) => r.getAccountInfo(v, { commitment: 'finalized', encoding: 'base64' }).send()));
+      if (rs.some((r) => !r.value)) return null;
+      const d0 = rs[0].value.data[0];
+      if (rs.some((r) => r.value.data[0] !== d0)) return null; // providers disagree: wait
+      return { v: F.decodeVault(Buffer.from(d0, 'base64')), f: rs.reduce((m, r) => (r.context.slot < m ? r.context.slot : m), rs[0].context.slot), pq: null };
+    }
+    const [g, rs] = await Promise.all([this.genesis(),
+      Promise.all(this.finals.map((r) => r.getMultipleAccounts([v, AFTERGLOW.latest], { commitment: 'finalized', encoding: 'base64' }).send()))]);
+    if (rs.some((r) => !r.value[0])) return null;
+    const d0 = rs[0].value[0].data[0];
+    if (rs.some((r) => r.value[0].data[0] !== d0)) return null;
+    const f = rs.reduce((m, r) => (r.context.slot < m ? r.context.slot : m), rs[0].context.slot);
+    const c0 = rs[0].value[1];
+    const sameCp = c0 && rs.every((r) => r.value[1] && r.value[1].data[0] === c0.data[0] && r.value[1].owner === c0.owner);
+    const pq = sameCp ? parseLatest(new Uint8Array(Buffer.from(c0.data[0], 'base64')), c0.owner, g) : null;
+    return { v: F.decodeVault(Buffer.from(d0, 'base64')), f, pq };
+  }
+  /** The genesis hash every finalized provider agrees on (fetched once), or null while they disagree. */
+  async genesis() {
+    if (this._genesis) return this._genesis;
+    const gs = await Promise.all(this.finals.map((r) => r.getGenesisHash().send()));
+    if (gs.some((x) => x !== gs[0])) return null;
+    return (this._genesis = new Uint8Array(ae.encode(gs[0])));
   }
 
   /** Build τ for this request at cell i. */
@@ -251,7 +336,9 @@ export class Wallet {
     return Array.from({ length: Number(T.params.m) - 1 }, () => F.ixCommit(vault, this.payer, track, i, j, globalThis.crypto.getRandomValues(new Uint8Array(48))));
   }
 
-  /** One decision from the current chain state. Returns 'done' | 'waiting' | 'committed' | 'commit-failed' | 'revealed' | 'withheld'.
+  /** One decision from the current chain state. Returns 'done' | 'waiting' | 'committed' | 'commit-failed' | 'revealed' |
+   * 'withheld' | 'no-checkpoint' (quantum-strict: a new attempt would be next, but no post-quantum checkpoint is being
+   * made, so the wallet waits without committing).
    * `next`, if given, is the request to run after this one: its commitment for cell i+1 rides in the same transaction
    * as this reveal (the reveal makes cell i+1 current), so in steady state an action costs one transaction. */
   async step(req, next) {
@@ -273,7 +360,12 @@ export class Wallet {
     const c = F.commitment(this.ctx(T.epoch, i, j), tau, s);
     const vault = await this.vault();
     let out = 'waiting';
-    if ((T.phase === 'idle' || T.phase === 'open') && !T.c.some((x) => F.eq(x, c))) {
+    const wantCommit = (T.phase === 'idle' || T.phase === 'open') && !T.c.some((x) => F.eq(x, c));
+    // a strict account never reveals on the time fallback, so a new attempt is worth starting only while a checkpoint
+    // is being made (one within the last reveal phase). Without this the attempt dies and the wallet commits again,
+    // paying each time, for as long as no checkpoint exists.
+    if (wantCommit && this.quantumStrict && !(Fz && Fz.pq !== null && BigInt(L.slot) - Fz.pq <= BigInt(this.params.drev))) return 'no-checkpoint';
+    if (wantCommit) {
       const r = await send(this.rpcC, this.payer, [F.ixCommit(vault, this.payer, this.track, i, j, c), ...this.fillers(T, vault, this.track, i, j)],
         // commits stay legacy-sized v0, except that a post-quantum typed fee payer can only sign v2
         { version: this.txVersion === 2 ? 2 : 0, also: this.sendAlso, fee: this.fee, subs: this.subs });
@@ -285,8 +377,11 @@ export class Wallet {
     if (Fz) {
       const Fv = Fz.v, ft = F.trackOf(Fv, this.track);
       const sameAttempt = ft !== null && Fv.mode === T.mode && Fv.epoch === T.epoch && Number(ft.i) === i && ft.j === j;
-      const closed = Fv.openAt !== F.NONE && BigInt(Fz.f) >= Fv.openAt + BigInt(this.params.dcom);
-      if (sameAttempt && closed && Fv.c.some((x) => F.eq(x, c)) && T.phase === 'reveal') {
+      const close = Fv.openAt + BigInt(this.params.dcom);
+      const closed = Fv.openAt !== F.NONE && BigInt(Fz.f) >= close;
+      // quantum-strict: a post-quantum checkpoint in the same snapshot must also be at or past the close
+      const pqOk = !this.quantumStrict || (Fv.openAt !== F.NONE && Fz.pq !== null && Fz.pq >= close);
+      if (sameAttempt && closed && pqOk && Fv.c.some((x) => F.eq(x, c)) && T.phase === 'reveal') {
         const hd = F.head(this.ctx(T.epoch, i, j), s);
         const ix = F.ixReveal(vault, this.track, i, j, s, hd, this.tree(T.epoch, i).path(j), tau, this.remaining(req.kind), await this.voteWitnesses());
         if (this.onReveal && this.onReveal(ix, { i, j, s }) === false) return 'withheld';

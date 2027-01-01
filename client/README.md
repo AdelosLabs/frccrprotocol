@@ -45,6 +45,8 @@ const out = await wallet.run({ requestId, kind: { type: 'transfer', to, lamports
 
 **Prototype, not audited.** The checks so far are automated (proofs, property tests, fuzzing, cross-language vectors); no outside firm has reviewed it.
 
+On edgenet, pass `pqWitnesses: false` until its program is upgraded.
+
 Program (devnet and edgenet): `678bTbvbirVyS7wgcpARR2jkMN4B2bjoBPujw6MoVgLe`. Specification, proofs and the automated checks:
 https://github.com/AdelosLabs/frccrprotocol
 

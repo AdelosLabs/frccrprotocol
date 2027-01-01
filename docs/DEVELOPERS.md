@@ -36,10 +36,14 @@ close is not yet final). The log and every transaction are in
   payment.
 - **Give `finalRpcs` more than one provider.** A credential is released only when every one of them shows the same
   finalized account.
-- **Reveals use the ordinary format when they fit** (1,232 bytes; a banded attempt-0 reveal does, at about 709) and
+- **On edgenet, pass `pqWitnesses: false`** until its program is upgraded. Its older program refuses the checkpoint
+  and the stakes table the wallets now pass by default (NotAVoteAccount).
+- **Reveals use the ordinary format when they fit** (1,232 bytes; a banded attempt-0 reveal does, at about 709 with
+  three vote witnesses, and about 775 with the checkpoint and the stakes table the wallet now adds by default) and
   the 4,096-byte v1 format when they don't (a flat-tree reveal with its finality proof, about 1,439). Ordinary
   transactions are the ones every wallet, explorer and indexer reads. Pass `txVersion: 0` only on a cluster without
-  v1, and expect flat-tree reveals to fail there.
+  v1, and expect flat-tree reveals to fail there. On mainnet, where the wallet may pass up to 24 validators, toward
+  half the stake, a reveal goes to v1.
 - **Keys are 64 bytes.** Keep the recovery key off the device that holds the main key.
 
 To make your own program accept an FR-CCR account as its authority, see [INTEGRATE.md](INTEGRATE.md).

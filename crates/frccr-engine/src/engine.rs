@@ -60,10 +60,14 @@ pub struct Options {
     /// a batch ending in a Tip bound by the commitment. The deposits went into the account, so the account ends up
     /// paying only the network fees, and a payer that serves many accounts (a relayer) is not drained by them.
     pub reimburse: bool,
+    /// Also pass Afterglow's checkpoint and the epoch-stakes table as finality witnesses. On by default (devnet runs
+    /// the quantum-strict release since 1 January 2027); off for an older program, which refuses them. Always on for
+    /// a quantum-strict account.
+    pub pq_witnesses: bool,
 }
 
 impl Default for Options {
-    fn default() -> Self { Options { seal: true, fee: 0, poll: Duration::from_millis(400), witness: true, reimburse: false } }
+    fn default() -> Self { Options { seal: true, fee: 0, poll: Duration::from_millis(400), witness: true, reimburse: false, pq_witnesses: true } }
 }
 
 /// What one step did.
@@ -190,6 +194,8 @@ pub struct Engine {
     pub on_step: Option<OnStep>,
     /// Set once the account is seen at the current layout: a layout only ever grows, so it is not read again.
     laid_out: std::cell::Cell<bool>,
+    /// The cluster's genesis hash, once every finalized provider has given the same one (quantum-strict only).
+    genesis: std::cell::Cell<Option<[u8; 32]>>,
     /// The last Winternitz tree built, by (epoch, track, cell). Only public values (one-time public keys and the
     /// levels above them); the seed that signs is derived again each time and never kept.
     wots_tree: std::cell::RefCell<Option<((u32, u8, u64), std::sync::Arc<Vec<Vec<[u8; 32]>>>)>>,
@@ -201,7 +207,7 @@ impl Engine {
         let program = wallet.program;
         let vault = ix::vault_address(&program, &wallet.label)?;
         let fee = opt.fee;
-        Ok(Engine { wallet, payer, program, vault, net, opt, fee, burns: 0, seen: None, votes: None, on_burn: None, on_step: None, laid_out: std::cell::Cell::new(false), wots_tree: std::cell::RefCell::new(None) })
+        Ok(Engine { wallet, payer, program, vault, net, opt, fee, burns: 0, seen: None, votes: None, on_burn: None, on_step: None, laid_out: std::cell::Cell::new(false), genesis: std::cell::Cell::new(None), wots_tree: std::cell::RefCell::new(None) })
     }
 
     pub fn payer(&self) -> Pubkey { self.payer.verifying_key().to_bytes() }
@@ -210,9 +216,14 @@ impl Engine {
     pub fn providers(&self) -> &Providers { &self.net }
 
     /// The latest view (account bytes, current slot) and Rule D's view (bytes every finalized provider returned
-    /// identically, the lowest slot among their answers), fetched from all providers at once.
-    fn views(&self) -> Result<(View, View), String> {
+    /// identically, the lowest slot among their answers), fetched from all providers at once. Under quantum-strict,
+    /// each finalized provider reads the vault and Afterglow's checkpoint in one call (one bank), the checkpoint's bytes
+    /// must agree too, and the third value is the slot it proves (docs/QUANTUM-STRICT.md); otherwise it is None.
+    fn views(&self) -> Result<(View, View, Option<u64>), String> {
         let addr = b58(&self.vault);
+        let strict = self.wallet.quantum_strict;
+        let genesis = if strict { self.genesis()? } else { None };
+        let latest_addr = b58(&frccr_core::afterglow::LATEST);
         let net = &self.net; // the threads borrow the providers only
         std::thread::scope(|sc| {
             let latest = sc.spawn(|| -> Result<_, String> {
@@ -220,19 +231,61 @@ impl Engine {
                 let slot = net.latest.slot("processed")?;
                 Ok(a.map(|a| (a.data, slot)))
             });
-            let finals: Vec<_> = net.finals.iter().map(|r| { let addr = &addr; sc.spawn(move || r.account(addr, "finalized")) }).collect();
+            let finals: Vec<_> = net.finals.iter().map(|r| {
+                let (addr, la) = (&addr, &latest_addr);
+                sc.spawn(move || -> Result<(Option<Account>, Option<Account>), String> {
+                    if strict { let (v, c, _) = r.accounts2(addr, la, "finalized")?; Ok((v, c)) } else { Ok((r.account(addr, "finalized")?, None)) }
+                })
+            }).collect();
             let latest = latest.join().map_err(|_| "a provider thread panicked".to_string())??;
             let answers = finals.into_iter().map(|h| h.join().map_err(|_| "a provider thread panicked".to_string())?)
-                .collect::<Result<Vec<Option<Account>>, String>>()?;
-            Ok((latest, agree(answers)))
+                .collect::<Result<Vec<_>, String>>()?;
+            let pq = if strict { checkpoint(answers.iter().map(|(_, c)| c.as_ref()), genesis.as_ref()) } else { None };
+            Ok((latest, agree(answers.into_iter().map(|(v, _)| v).collect()), pq))
         })
     }
 
-    /// Vote accounts of the three largest validators, refreshed each minute.
+    /// The genesis hash every finalized provider agrees on, fetched once; None while they disagree.
+    fn genesis(&self) -> Result<Option<[u8; 32]>, String> {
+        if let Some(g) = self.genesis.get() { return Ok(Some(g)); }
+        let gs = self.net.finals.iter().map(|r| r.genesis()).collect::<Result<Vec<_>, String>>()?;
+        let Some(first) = gs.first() else { return Ok(None) };
+        if gs.iter().any(|x| x != first) { return Ok(None); }
+        let g = sol::pubkey(first)?;
+        self.genesis.set(Some(g));
+        Ok(Some(g))
+    }
+
+    /// The reveal's finality witnesses (docs/QUANTUM-STRICT.md), refreshed each minute: Afterglow's checkpoint when it
+    /// exists and is Afterglow's; with the epoch-stakes table for the current epoch, the table and its largest vote
+    /// accounts until they hold half the stake (at most 24); otherwise the three largest validators' vote accounts.
+    /// An account that does not exist is never passed, since the program refuses it.
     fn witnesses(&mut self) -> Result<Vec<Pubkey>, String> {
+        use frccr_core::{afterglow as ag, finality as fin};
         if !self.opt.witness { return Ok(vec![]); }
         if let Some((t, v)) = &self.votes { if t.elapsed() < Duration::from_secs(60) { return Ok(v.clone()); } }
-        let v = self.net.latest.top_votes(3)?.iter().map(|s| sol::pubkey(s)).collect::<Result<Vec<_>, _>>()?;
+        if !(self.opt.pq_witnesses || self.wallet.params.strict()) {
+            let v = self.net.latest.top_votes(3)?.iter().map(|s| sol::pubkey(s)).collect::<Result<Vec<_>, _>>()?;
+            self.votes = Some((Instant::now(), v.clone()));
+            return Ok(v);
+        }
+        let (cp, tb, _) = self.net.latest.accounts2(&b58(&ag::LATEST), &b58(&fin::STAKES_CURRENT), "confirmed")?;
+        let mut v = Vec::new();
+        if cp.is_some_and(|a| a.owner == b58(&ag::PROGRAM)) { v.push(ag::LATEST); }
+        let epoch = self.net.latest.epoch()?;
+        let table = tb.filter(|a| a.owner == b58(&fin::STAKES_PROGRAM));
+        match table.as_ref().and_then(|a| fin::Stakes::parse(&a.data)).filter(|t| t.epoch == epoch) {
+            Some(t) => {
+                v.push(fin::STAKES_CURRENT);
+                let mut sum: u128 = 0;
+                for (key, stake) in t.largest().take(24) {
+                    if sum * 2 >= t.total as u128 { break; }
+                    sum += stake as u128;
+                    v.push(key);
+                }
+            }
+            None => v.extend(self.net.latest.top_votes(3)?.iter().map(|s| sol::pubkey(s)).collect::<Result<Vec<_>, _>>()?),
+        }
         self.votes = Some((Instant::now(), v.clone()));
         Ok(v)
     }
@@ -337,7 +390,7 @@ impl Engine {
 
     /// `match_params` outside a request: for reads and actions that build trees before any `step`.
     pub fn sync_params(&mut self) -> Result<(), String> {
-        let (latest, fin) = self.views()?;
+        let (latest, fin, _) = self.views()?;
         match latest {
             Some((lb, _)) => self.match_params(&lb, fin.as_ref().map(|(b, _)| b.as_slice())),
             None => Ok(()),
@@ -347,13 +400,13 @@ impl Engine {
     /// One decision from the chain as it is now.
     pub fn step(&mut self, req: &Request, next: Option<&Request>) -> Result<Step, String> {
         let t0 = Instant::now();
-        let (latest, fin) = self.views()?;
+        let (latest, fin, pq) = self.views()?;
         trace(t0, "  views", "");
         let Some((lbytes, slot)) = latest else { return Ok(Step::Waiting) };
         self.match_params(&lbytes, fin.as_ref().map(|(b, _)| b.as_slice()))?;
         let kind = req.kind.encode();
         let fin_ref = fin.as_ref().map(|(b, f)| (b.as_slice(), *f));
-        let decision = self.wallet.decide(req.id, &kind, (&lbytes, slot), fin_ref).map_err(|e| format!("wallet: {e:?}"))?;
+        let decision = self.wallet.decide_pq(req.id, &kind, (&lbytes, slot), fin_ref, pq).map_err(|e| format!("wallet: {e}"))?;
 
         // the projected account: for the burn watch and for seal, never for a decision
         let t = decode_vault(&lbytes).map(|v| project(&v, slot));
@@ -615,7 +668,7 @@ impl Engine {
     /// (`frccr_core::machine::bare_spare`). The exposed attempt is then never above the program's current one, and
     /// every way into recovery mode skips past it. Returns the epoch, cell and attempt to reveal.
     fn bare_recovery(&self) -> Result<(u32, u64, u32), String> {
-        let (_, fin) = self.views()?;
+        let (_, fin, _) = self.views()?;
         let (bytes, f) = fin.ok_or("the providers do not agree on the finalized account yet: wait")?;
         let v = decode_vault(&bytes).ok_or("the account does not decode")?;
         let t = project(&v, f);
@@ -940,6 +993,19 @@ fn final_refusal(err: &str) -> Option<&'static str> {
     })
 }
 
+/// The slot Afterglow's checkpoint proves, from every finalized provider's answer read with the vault: all must have
+/// returned the account with identical bytes and Afterglow as owner, and it must parse for this genesis. Else None.
+fn checkpoint<'a>(answers: impl Iterator<Item = Option<&'a Account>>, genesis: Option<&[u8; 32]>) -> Option<u64> {
+    let g = genesis?;
+    let mut first: Option<&Account> = None;
+    for a in answers {
+        let a = a?;
+        match first { None => first = Some(a), Some(f) if f.data != a.data || f.owner != a.owner => return None, _ => {} }
+    }
+    let a = first?;
+    frccr_core::afterglow::latest_slot(&frccr_core::afterglow::LATEST, &sol::pubkey(&a.owner).ok()?, &a.data, g)
+}
+
 /// Rule D's agreement: the finalized view exists only if every provider returned the account, with identical bytes.
 /// The slot is the lowest any provider answered at, so "closed by slot f" holds for every provider.
 fn agree(answers: Vec<Option<Account>>) -> View {
@@ -1002,6 +1068,21 @@ pub fn enroll(main: &mut Wallet, rec: &mut Wallet, payer: &SigningKey, rpc: &Rpc
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_checkpoint_counts_only_when_every_provider_returns_the_same_afterglow_account() {
+        use frccr_core::afterglow as ag;
+        let g = [3u8; 32];
+        let acct = |slot: u64, owner: &[u8; 32]| Account { data: ag::encode_latest(slot, &g, &[9; 32]).to_vec(), lamports: 1, slot: 500, owner: b58(owner) };
+        let (a, b) = (acct(400, &ag::PROGRAM), acct(400, &ag::PROGRAM));
+        assert_eq!(checkpoint([Some(&a), Some(&b)].into_iter(), Some(&g)), Some(400));
+        assert_eq!(checkpoint([Some(&a), Some(&b)].into_iter(), None), None, "no agreed genesis");
+        assert_eq!(checkpoint([Some(&a), None].into_iter(), Some(&g)), None, "a provider without it");
+        let c = acct(464, &ag::PROGRAM);
+        assert_eq!(checkpoint([Some(&a), Some(&c)].into_iter(), Some(&g)), None, "providers disagree");
+        let d = acct(400, &[1; 32]);
+        assert_eq!(checkpoint([Some(&d)].into_iter(), Some(&g)), None, "not owned by Afterglow");
+    }
+
     use super::*;
     fn acc(d: &[u8], slot: u64) -> Option<Account> { Some(Account { data: d.to_vec(), lamports: 0, slot, owner: String::new() }) }
 

@@ -151,7 +151,7 @@ pub struct RevealOut { pub track: u8, pub i: u64, pub j: u32, pub secret: Digest
 pub enum Decision { Done, Wait, Act { commit: Option<CommitOut>, reveal: Option<RevealOut> } }
 
 #[derive(Debug, PartialEq, Eq)]
-pub enum WalletError { BadVault, BadKind, BadParams, BadAttempt }
+pub enum WalletError { BadVault, BadKind, BadParams, BadAttempt, StrictNeedsLongerReveal, NoCheckpoint }
 
 impl core::fmt::Display for WalletError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
@@ -160,6 +160,8 @@ impl core::fmt::Display for WalletError {
             WalletError::BadKind => "the action does not decode",
             WalletError::BadParams => "the account's parameters are not valid",
             WalletError::BadAttempt => "that attempt is not in the cell",
+            WalletError::StrictNeedsLongerReveal => "quantum-strict needs a reveal phase of at least 192 slots",
+            WalletError::NoCheckpoint => "no post-quantum checkpoint is being made, so a quantum-strict account cannot release: it waits for one",
         })
     }
 }
@@ -170,8 +172,15 @@ pub struct Wallet {
     pub track: u8,
     pub params: Params,
     pub program: [u8; 32],
+    /// Quantum-strict release (docs/QUANTUM-STRICT.md): a secret leaves only once a post-quantum finality checkpoint,
+    /// read in the same snapshot as the finalized vault, is at or past the close. Off by default.
+    pub quantum_strict: bool,
     cache: HashMap<(u32, u64), fr::CellTree>,
 }
+
+/// The shortest reveal phase quantum-strict accepts: three Afterglow checkpoints (64 slots each). A shorter phase would
+/// usually end before a checkpoint passes the close, and the attempt would die every time.
+pub const STRICT_MIN_DREV: u32 = fr::STRICT_MIN_DREV;
 
 /// The key and every cached tree (built from it) are wiped when the wallet goes, so a dropped wallet leaves no
 /// copy of either in freed memory.
@@ -196,7 +205,7 @@ impl Wallet {
     /// `label` is the account's name (derived from the main key with `fr::label`); a recovery device passes the main
     /// label and its own recovery key.
     pub fn new(key: fr::Key, label: [u8; 32], track: u8, params: Params, program: [u8; 32]) -> Self {
-        Wallet { key, label, track, params, program, cache: HashMap::new() }
+        Wallet { key, label, track, params, program, quantum_strict: false, cache: HashMap::new() }
     }
 
     /// Take the parameters the account was registered with. Every tree built under the old ones is wiped, since a
@@ -272,6 +281,25 @@ impl Wallet {
     /// `finalized` = (account bytes every provider agrees on at finalized commitment, the lowest finalized slot).
     pub fn decide(&mut self, request_id: [u8; 16], kind: &[u8], latest: (&[u8], u64), finalized: Option<(&[u8], u64)>)
                   -> Result<Decision, WalletError> {
+        self.decide_pq(request_id, kind, latest, finalized, None)
+    }
+
+    /// Turn quantum-strict release on. Refused for an account whose reveal phase is too short to outlast a checkpoint.
+    pub fn set_quantum_strict(&mut self, on: bool) -> Result<(), WalletError> {
+        if on && self.params.drev < STRICT_MIN_DREV { return Err(WalletError::StrictNeedsLongerReveal); }
+        self.quantum_strict = on;
+        Ok(())
+    }
+
+    /// `decide`, with `pq_final`: the slot a post-quantum checkpoint proves final, read in the same snapshot as
+    /// `finalized` and agreed by every provider (`frccr_core::afterglow::latest_slot`). Without quantum-strict it is
+    /// ignored; with it, no reveal leaves until it is at or past the close, and None never releases.
+    pub fn decide_pq(&mut self, request_id: [u8; 16], kind: &[u8], latest: (&[u8], u64), finalized: Option<(&[u8], u64)>,
+                     pq_final: Option<u64>) -> Result<Decision, WalletError> {
+        // an account whose parameters carry the strict bit requires it on chain, so the wallet follows it
+        let strict = self.quantum_strict || self.params.strict();
+        // parameters taken from the chain later (set_params) may be too short for strict: refuse, never wait forever
+        if strict && self.params.drev < STRICT_MIN_DREV { return Err(WalletError::StrictNeedsLongerReveal); }
         let lv = decode_vault(latest.0).ok_or(WalletError::BadVault)?;
         let fv = match finalized { Some((b, f)) => Some((decode_vault(b).ok_or(WalletError::BadVault)?, f)), None => None };
         if let Some((f, _)) = &fv { if f.recent.contains(&request_id) { return Ok(Decision::Done); } }
@@ -287,14 +315,22 @@ impl Wallet {
 
         let commit = ((t.phase == Phase::Idle || t.phase == Phase::Open) && !t.v.c.contains(&c))
             .then_some(CommitOut { track: self.track, i, j, digest: c });
+        // a strict account never reveals on the time fallback, so a new attempt is worth starting only while a checkpoint
+        // is being made (one within the last reveal phase). Without this the attempt dies and the wallet commits again,
+        // paying each time, for as long as no checkpoint exists.
+        if strict && commit.is_some() && !pq_final.is_some_and(|p| latest.1.saturating_sub(p) <= self.params.drev as u64) {
+            return Err(WalletError::NoCheckpoint);
+        }
 
         // Rule D: the credential leaves only when the agreed finalized view shows this attempt closed with our digest
         let mut reveal = None;
         if let Some((f, fslot)) = &fv {
             let ft = if self.track == fr::TRACK_RECOVERY { f.rec } else { f.main };
             let same = f.mode == t.v.mode && f.epoch == epoch && ft.i == i && ft.j == j;
-            let closed = f.open_at != NONE && *fslot >= f.open_at.saturating_add(self.params.dcom as u64);
-            if same && closed && f.c.contains(&c) && t.phase == Phase::Reveal {
+            let close = f.open_at.saturating_add(self.params.dcom as u64);
+            let closed = f.open_at != NONE && *fslot >= close;
+            let pq_ok = !strict || pq_final.is_some_and(|p| f.open_at != NONE && p >= close);
+            if same && closed && pq_ok && f.c.contains(&c) && t.phase == Phase::Reveal {
                 let hd = fr::head(&cx, &s);
                 let path = self.path(epoch, i, j)?;
                 reveal = Some(RevealOut { track: self.track, i, j, secret: s, head: hd, path, action: tau });
@@ -340,8 +376,10 @@ mod tests {
     use super::*;
 
     const KIND: [u8; 1] = [3]; // Noop
-    fn setup() -> (Wallet, Vault) {
-        let p = Params { cluster: [7; 32], a_log2: 2, m: 2, dcom: 4, drev: 20, d0: 1, g: 1, cap: 2 };
+    fn setup() -> (Wallet, Vault) { setup_drev(20) }
+
+    fn setup_drev(drev: u32) -> (Wallet, Vault) {
+        let p = Params { cluster: [7; 32], a_log2: 2, m: 2, dcom: 4, drev, d0: 1, g: 1, cap: 2 };
         let key = [5u8; fr::KEY_LEN];
         let lbl = fr::label(&key);
         let mut w = Wallet::new(key, lbl, fr::TRACK_MAIN, p, [9; 32]);
@@ -372,6 +410,65 @@ mod tests {
             Decision::Act { commit: Some(_), reveal: None } => {}
             d => panic!("{d:?}"),
         }
+    }
+
+    #[test]
+    fn quantum_strict_waits_for_a_post_quantum_checkpoint_past_the_close() {
+        let (mut short, _) = setup();
+        assert_eq!(short.set_quantum_strict(true), Err(WalletError::StrictNeedsLongerReveal), "a 20-slot reveal phase is too short");
+        let (mut w, mut v) = setup_drev(STRICT_MIN_DREV);
+        w.set_quantum_strict(true).unwrap();
+        let id = [1; 16];
+        let c = digest_for(&mut w, &v, id);
+        v.open_at = 100; v.c = vec![c];
+        let b = encode_vault(&v);
+        // classical finality is past the close (100 + 4), but no checkpoint, or one before the close: wait
+        assert_eq!(w.decide(id, &KIND, (&b, 110), Some((&b, 108))).unwrap(), Decision::Wait, "decide alone never releases");
+        assert_eq!(w.decide_pq(id, &KIND, (&b, 110), Some((&b, 108)), None).unwrap(), Decision::Wait);
+        assert_eq!(w.decide_pq(id, &KIND, (&b, 110), Some((&b, 108)), Some(103)).unwrap(), Decision::Wait);
+        // a checkpoint never stands in for classical finality and the rest of Rule D
+        assert_eq!(w.decide_pq(id, &KIND, (&b, 110), Some((&b, 103)), Some(200)).unwrap(), Decision::Wait);
+        match w.decide_pq(id, &KIND, (&b, 110), Some((&b, 108)), Some(104)).unwrap() {
+            Decision::Act { reveal: Some(r), .. } => assert_eq!(fr::root_from_path(&w.ctx(0, 0, 0), &r.head, &r.path), v.main.root),
+            d => panic!("{d:?}"),
+        }
+        // turned off, the checkpoint is ignored
+        w.set_quantum_strict(false).unwrap();
+        assert!(matches!(w.decide(id, &KIND, (&b, 110), Some((&b, 108))).unwrap(), Decision::Act { reveal: Some(_), .. }));
+    }
+
+    #[test]
+    fn quantum_strict_starts_no_attempt_while_no_checkpoint_is_being_made() {
+        let (mut w, v) = setup_drev(STRICT_MIN_DREV);
+        w.set_quantum_strict(true).unwrap();
+        let id = [1; 16];
+        let b = encode_vault(&v); // idle: a commit would be next
+        assert_eq!(w.decide_pq(id, &KIND, (&b, 1000), Some((&b, 990)), None), Err(WalletError::NoCheckpoint), "no checkpoint at all");
+        let stale = 1000 - STRICT_MIN_DREV as u64 - 1;
+        assert_eq!(w.decide_pq(id, &KIND, (&b, 1000), Some((&b, 990)), Some(stale)), Err(WalletError::NoCheckpoint),
+            "the last checkpoint is older than one reveal phase");
+        assert!(matches!(w.decide_pq(id, &KIND, (&b, 1000), Some((&b, 990)), Some(stale + 1)).unwrap(), Decision::Act { commit: Some(_), .. }),
+            "a recent checkpoint: commit");
+        // an ordinary account commits whatever the checkpoints do
+        w.set_quantum_strict(false).unwrap();
+        assert!(matches!(w.decide_pq(id, &KIND, (&b, 1000), Some((&b, 990)), None).unwrap(), Decision::Act { commit: Some(_), .. }));
+    }
+
+    #[test]
+    fn an_account_with_the_strict_bit_is_strict_whatever_the_wallet_says() {
+        let (mut w, mut v) = setup_drev(STRICT_MIN_DREV);
+        w.params.a_log2 |= fr::SHAPE_STRICT;
+        v.params = w.params;
+        let id = [1; 16];
+        let c = digest_for(&mut w, &v, id);
+        v.open_at = 100; v.c = vec![c];
+        let b = encode_vault(&v);
+        assert!(!w.quantum_strict);
+        assert_eq!(w.decide(id, &KIND, (&b, 110), Some((&b, 108))).unwrap(), Decision::Wait);
+        assert!(matches!(w.decide_pq(id, &KIND, (&b, 110), Some((&b, 108)), Some(104)).unwrap(), Decision::Act { reveal: Some(_), .. }));
+        // the same bit with a reveal phase too short is refused, not waited on
+        w.params.drev = STRICT_MIN_DREV - 1;
+        assert_eq!(w.decide(id, &KIND, (&b, 110), Some((&b, 108))), Err(WalletError::StrictNeedsLongerReveal));
     }
 
     #[test]

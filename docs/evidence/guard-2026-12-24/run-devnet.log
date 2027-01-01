@@ -28,6 +28,6 @@ PASS  G6c any action by the owner cancels the claim
 PASS  G6d the heir cannot finish before the wait
 PASS  G6e after the wait the heir receives the balance above rent and the account freezes
 Error: register failed: {"InstructionError":[1,{"Custom":1}]}
-    at newAccount (file:///home/dee/frccr/client/test/guard.mjs:54:20)
+    at newAccount (file:///frccr/client/test/guard.mjs:54:20)
     at process.processTicksAndRejections (node:internal/process/task_queues:95:5)
-    at async main (file:///home/dee/frccr/client/test/guard.mjs:224:15)
+    at async main (file:///frccr/client/test/guard.mjs:224:15)

@@ -15,8 +15,10 @@ export const TAGS = {
   params: tag('frccr.v2.params'), bnode: tag('frccr.v2.bnode'), spine: tag('frccr.v2.spine'),
 };
 /** Top bit of a_log2: the account's cells use the banded tree (docs/SKEWED-TREE.md). Never shift by a_log2 itself. */
-export const SHAPE_BANDED = 0x80, SHAPE_RESERVED = 0x60, MAX_HEIGHT = 20;
-export const height = (p) => p.a_log2 & 0x7f;
+export const SHAPE_BANDED = 0x80, SHAPE_STRICT = 0x40, SHAPE_RESERVED = 0x20, MAX_HEIGHT = 20, STRICT_MIN_DREV = 192;
+export const height = (p) => p.a_log2 & 0x1f;
+/** Quantum-strict account (docs/QUANTUM-STRICT.md): only Afterglow's checkpoint proves a close before the fallback. */
+export const strict = (p) => (p.a_log2 & SHAPE_STRICT) !== 0;
 export const banded = (p) => (p.a_log2 & SHAPE_BANDED) !== 0;
 export const attempts = (p) => 2 ** height(p);
 /** frccr_core::machine::enter_recovery: every way into recovery mode skips the recovery attempt that was current. */

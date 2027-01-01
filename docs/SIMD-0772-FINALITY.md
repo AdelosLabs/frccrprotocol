@@ -37,6 +37,14 @@ them could make the runtime believe a slot is final when it is not, and get the 
 wallet's own Rule D (all providers must agree on the finalized view) and the seal (filling the window) already make
 that hard. A post-quantum proof of finality makes it impossible without breaking ML-DSA-44 as well.
 
+## Update, 31 December 2026: Afterglow
+
+Blueshift's Afterglow puts a post-quantum finality record on chain without a protocol change: Falcon-512 checkpoints
+from 60% of stake every 64 slots, in one account. The wallet side of step 4 below is built against it as
+quantum-strict release. The program side (step 2) and vote witnesses weighed by stake, with Blueshift's epoch-stakes
+program, are deployed on devnet since 1 January 2027 (verifiable build `12af4797...`). Whichever record ships, SIMD-0772 or Afterglow, goes behind
+the same contract: the highest slot it proves, or None.
+
 ## The plan
 
 1. **Now (done).** Keep the guard fail closed: unknown layouts prove nothing, and the fallback is the slow, safe

@@ -129,6 +129,35 @@ impl Rpc {
         Ok(Some(Account { data, lamports: v.lamports, slot: r.context.slot, owner: v.owner }))
     }
 
+    /// Two accounts read in one call, so both come from the same bank (quantum-strict reads the vault and Afterglow's
+    /// checkpoint together), with the slot the provider answered at.
+    pub fn accounts2(&self, a: &str, b: &str, commitment: &str) -> Result<(Option<Account>, Option<Account>, u64), String> {
+        let r: WithContext<Vec<Option<AccountValue>>> =
+            self.call("getMultipleAccounts", json!([[a, b], { "commitment": commitment, "encoding": "base64" }]))?;
+        if r.value.len() != 2 { return Err(format!("{}: getMultipleAccounts: wrong count", self.name)); }
+        let slot = r.context.slot;
+        let mut out = r.value.into_iter().map(|v| -> Result<Option<Account>, String> {
+            let Some(v) = v else { return Ok(None) };
+            if v.data.1 != "base64" || v.data.0.len() > MAX_ACCOUNT_BASE64 {
+                return Err(format!("{}: getMultipleAccounts: unexpected data", self.name));
+            }
+            let data = B64.decode(&v.data.0).map_err(|_| format!("{}: getMultipleAccounts: data is not base64", self.name))?;
+            Ok(Some(Account { data, lamports: v.lamports, slot, owner: v.owner }))
+        });
+        let (x, y) = (out.next().unwrap_or(Ok(None))?, out.next().unwrap_or(Ok(None))?);
+        Ok((x, y, slot))
+    }
+
+    /// The current epoch.
+    pub fn epoch(&self) -> Result<u64, String> {
+        #[derive(Deserialize)]
+        struct EpochInfo { epoch: u64 }
+        Ok(self.call::<EpochInfo>("getEpochInfo", json!([{ "commitment": "confirmed" }]))?.epoch)
+    }
+
+    /// The cluster's genesis hash (base58).
+    pub fn genesis(&self) -> Result<String, String> { self.call("getGenesisHash", json!([])) }
+
     pub fn slot(&self, commitment: &str) -> Result<u64, String> {
         self.call("getSlot", json!([{ "commitment": commitment }]))
     }

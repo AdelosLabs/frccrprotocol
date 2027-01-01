@@ -139,15 +139,23 @@ pub mod frccr {
             require!(v.phase(slot) == Phase::Reveal, E::NotRevealPhase);
             require!(v.open_track() == track, E::WrongTrack);
             // finality guard: the close of this attempt must be provably final, or long past
+            // (docs/QUANTUM-STRICT.md): vote accounts, Afterglow's checkpoint and the epoch-stakes table may witness
             let close = v.open_at + v.params.dcom as u64;
-            let fallback = FALLBACK_SLOTS.min(v.params.drev as u64 / 2);
+            let strict = v.params.core().strict();
+            let fallback = if strict { v.params.drev as u64 / 2 } else { FALLBACK_SLOTS.min(v.params.drev as u64 / 2) };
             if slot < close.saturating_add(fallback) {
-                let mut f = 0u64;
-                for a in votes {
-                    require!(*a.owner == VOTE_PROGRAM, E::NotAVoteAccount);
-                    if let Some(r) = vote_root(&a.try_borrow_data()?) { f = f.max(r); }
+                let datas = votes.iter().map(|a| a.try_borrow_data()).collect::<core::result::Result<Vec<_>, _>>()?;
+                let keys: Vec<[u8; 32]> = votes.iter().map(|a| a.key.to_bytes()).collect();
+                let mut ws = Vec::with_capacity(votes.len());
+                for ((a, d), k) in votes.iter().zip(&datas).zip(&keys) {
+                    let owner = a.owner.to_bytes();
+                    ws.push(if owner == VOTE_PROGRAM.to_bytes() { fr::finality::Witness::Vote { key: k, root: vote_root(d) } }
+                        else if *k == fr::afterglow::LATEST && owner == fr::afterglow::PROGRAM {
+                            fr::finality::Witness::Checkpoint(fr::afterglow::latest_slot_here(k, &owner, d)) }
+                        else if *k == fr::finality::STAKES_CURRENT && owner == fr::finality::STAKES_PROGRAM { fr::finality::Witness::Stakes(d) }
+                        else { return err!(E::NotAVoteAccount) });
                 }
-                require!(f >= close, E::FinalityNotProven);
+                require!(fr::finality::proven(close, Clock::get()?.epoch, strict, &ws), E::FinalityNotProven);
             }
             let p = v.params.core();
             require!(p.path_len(j) == Some(path.len()), E::BadPath);
@@ -910,7 +918,7 @@ pub enum E {
     #[msg("accounts do not match the committed action")] AccountsMismatch,
     #[msg("the account cannot pay that and stay rent-exempt")] Insufficient,
     #[msg("an action may not call this program")] NoReentry,
-    #[msg("a finality witness is not a vote account")] NotAVoteAccount,
+    #[msg("a finality witness is not a vote account, the Afterglow checkpoint or the epoch-stakes table")] NotAVoteAccount,
     #[msg("the close of this attempt is not yet provably final")] FinalityNotProven,
     #[msg("no session key, or not this one")] NoSession,
     #[msg("the session has expired")] SessionExpired,

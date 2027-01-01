@@ -3,7 +3,7 @@
 // Works in Node and browsers (pass the module bytes or a URL to `loadCore`).
 
 import * as F from './frccr.mjs';
-import { Wallet, send } from './wallet.mjs';
+import { Wallet, send, AFTERGLOW, parseLatest } from './wallet.mjs';
 
 let core = null;
 
@@ -28,6 +28,9 @@ export async function loadCore(src) {
     walletNew: (key, lbl, track, program, params) => new DataView(call(x.wallet_new, F.cat(key, lbl, Uint8Array.of(track), program, F.encodeParams(params))).buffer).getUint32(0, true),
     root: (h, epoch, i) => { const rc = x.wallet_root(h, epoch, BigInt(i)); if (rc) throw new Error('root'); return mem().slice(x.out_ptr(), x.out_ptr() + x.out_len()); },
     decide: (h, input) => call(x.wallet_decide, input, h),
+    /** `decide` with the slot Afterglow's checkpoint proves (null for none), for quantum-strict release. */
+    decidePq: (h, pq, input) => call(x.wallet_decide_pq, F.cat(pq === null ? Uint8Array.of(0) : F.cat(Uint8Array.of(1), u64(pq)), input), h),
+    setStrict: (h, on) => { const rc = x.wallet_set_strict(h, on ? 1 : 0); if (rc) throw new Error(`quantum-strict refused by the core (${rc})`); },
     free: (h) => x.wallet_free(h),
     /** Falcon-512 session key `n` for (key, label, epoch): the same on every device. */
     falconKey: (key, lbl, epoch, n) => { const o = call(x.falcon_session_key, F.cat(key, lbl, u32(epoch), u32(n))); return { sk: o.slice(0, o.length - 897), pk: o.slice(o.length - 897) }; },
@@ -71,6 +74,8 @@ export class WasmWallet extends Wallet {
     super(o);
     if (!core) throw new Error('call loadCore() first');
     this.h = core.walletNew(this.key, this.lbl, this.track, F.addrBytes(F.PROGRAM), this.params);
+    // quantum-strict release is decided in Rust (decide_pq); an account with the strict bit is strict there anyway
+    if (this.quantumStrict) core.setStrict(this.h, true);
   }
   root(epoch, i) { return core.root(this.h, epoch, i); }
   async rawViews() {
@@ -80,12 +85,26 @@ export class WasmWallet extends Wallet {
       this.rpcC.getSlot({ commitment: 'processed' }).send()]);
     if (!acc) return null;
     const latest = Buffer.from(acc.data[0], 'base64');
-    const rs = await Promise.all(this.finals.map((r) => r.getAccountInfo(v, { commitment: 'finalized', encoding: 'base64' }).send()));
-    let fin = null;
-    if (rs.every((r) => r.value) && rs.every((r) => r.value.data[0] === rs[0].value.data[0])) {
-      fin = { bytes: Buffer.from(rs[0].value.data[0], 'base64'), f: rs.reduce((m, r) => (r.context.slot < m ? r.context.slot : m), rs[0].context.slot) };
+    const low = (rs) => rs.reduce((m, r) => (r.context.slot < m ? r.context.slot : m), rs[0].context.slot);
+    if (!this.quantumStrict) {
+      const rs = await Promise.all(this.finals.map((r) => r.getAccountInfo(v, { commitment: 'finalized', encoding: 'base64' }).send()));
+      let fin = null;
+      if (rs.every((r) => r.value) && rs.every((r) => r.value.data[0] === rs[0].value.data[0])) fin = { bytes: Buffer.from(rs[0].value.data[0], 'base64'), f: low(rs) };
+      return { latest, slot, fin, pq: null };
     }
-    return { latest, slot, fin };
+    // quantum-strict: the vault and Afterglow's checkpoint in one call per provider, so both come from the same bank;
+    // the checkpoint counts only if every provider returned the same Afterglow-owned bytes (docs/QUANTUM-STRICT.md)
+    const [g, rs] = await Promise.all([this.genesis(),
+      Promise.all(this.finals.map((r) => r.getMultipleAccounts([v, AFTERGLOW.latest], { commitment: 'finalized', encoding: 'base64' }).send()))]);
+    let fin = null, pq = null;
+    if (rs.every((r) => r.value[0]) && rs.every((r) => r.value[0].data[0] === rs[0].value[0].data[0])) {
+      fin = { bytes: Buffer.from(rs[0].value[0].data[0], 'base64'), f: low(rs) };
+      const c0 = rs[0].value[1];
+      if (c0 && rs.every((r) => r.value[1] && r.value[1].data[0] === c0.data[0] && r.value[1].owner === c0.owner)) {
+        pq = parseLatest(new Uint8Array(Buffer.from(c0.data[0], 'base64')), c0.owner, g);
+      }
+    }
+    return { latest, slot, fin, pq };
   }
   async step(req, next) {
     const views = await this.rawViews();
@@ -94,7 +113,9 @@ export class WasmWallet extends Wallet {
     const input = F.cat(req.requestId, u32(kb.length), kb, u32(views.latest.length), views.latest, u64(views.slot),
       views.fin ? F.cat(Uint8Array.of(1), u32(views.fin.bytes.length), views.fin.bytes, u64(views.fin.f)) : Uint8Array.of(0),
       next ? (() => { const nk = kindBytes(next.kind); return F.cat(next.requestId, u32(nk.length), nk); })() : new Uint8Array(0));
-    const d = parseDecision(core.decide(this.h, input));
+    let d;
+    try { d = parseDecision(core.decidePq(this.h, views.pq, input)); }
+    catch (e) { if (String(e?.message).endsWith('error 4')) return 'no-checkpoint'; throw e; } // see wallet.mjs step
     const T = F.project(F.decodeVault(views.latest), views.slot);
     if (!d.done && T.mode !== 2) this.watch(T);
     if (d.done) return 'done';
@@ -114,7 +135,7 @@ export class WasmWallet extends Wallet {
       if (d.nextCommit) { const C = d.nextCommit; ixs.push(F.ixCommit(vault, this.payer, C.track, C.i, C.j, C.digest)); }
       // the ordinary format when it fits, v1 when it does not (see wallet.mjs)
       const r = await send(this.rpcC, this.payer, ixs, { version: this.txVersion ?? 'auto', also: this.sendAlso, fee: this.fee });
-      if (!r.ok) this.lastRevealErr = r.err;
+      if (!r.ok) { this.lastRevealErr = r.err; (this.revealErrs ??= []).push(r.err); }
       out = r.ok ? 'revealed' : out;
     }
     return out;

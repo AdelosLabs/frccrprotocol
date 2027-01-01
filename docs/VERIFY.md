@@ -21,7 +21,8 @@ the exact bytes that are deployed. You need Docker and
    solana-verify get-executable-hash target/deploy/frccr.so
    ```
 
-The two should be equal. If they are not, please report it (see SECURITY.md once published).
+The two should be equal. Since 1 January 2027 devnet runs the build whose hash starts `12af4797`. If they are not
+equal, please report it (see [SECURITY.md](../SECURITY.md)).
 
 `Cargo.lock` pins every dependency. The build uses only `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, `crates/`
 and `programs/`.

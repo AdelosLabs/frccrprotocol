@@ -94,8 +94,32 @@ pub extern "C" fn wallet_root(h: u32, epoch: u32, i: u64) -> u32 {
 /// # Safety
 /// `ptr` must point to `len` readable bytes.
 #[no_mangle]
-pub unsafe extern "C" fn wallet_decide(h: u32, ptr: *const u8, len: u32) -> u32 {
+pub unsafe extern "C" fn wallet_decide(h: u32, ptr: *const u8, len: u32) -> u32 { decide_with(h, input(ptr, len), None) }
+
+/// wallet_set_strict(h, on): quantum-strict release (docs/QUANTUM-STRICT.md). 0 ok, 2 no such wallet, 3 refused
+/// (the account's reveal phase is shorter than three checkpoints).
+#[no_mangle]
+pub extern "C" fn wallet_set_strict(h: u32, on: u32) -> u32 {
+    match with_wallet(h, |w| w.set_quantum_strict(on != 0)) { None => 2, Some(Err(_)) => 3, Some(Ok(())) => 0 }
+}
+
+/// wallet_decide_pq(h, input) where input = has_pq u8 [| pq_slot u64] | (the input of wallet_decide). `pq_slot` is the
+/// slot Afterglow's checkpoint proves, read in the same snapshot as the finalized view and agreed by every provider.
+/// Output as wallet_decide.
+/// # Safety
+/// `ptr` must point to `len` readable bytes.
+#[no_mangle]
+pub unsafe extern "C" fn wallet_decide_pq(h: u32, ptr: *const u8, len: u32) -> u32 {
     let b = input(ptr, len);
+    let (pq, rest) = match b.split_first() {
+        Some((0, r)) => (None, r),
+        Some((1, r)) if r.len() >= 8 => (Some(u64::from_le_bytes(r[..8].try_into().unwrap_or([0; 8]))), &r[8..]),
+        _ => return 1,
+    };
+    decide_with(h, rest, pq)
+}
+
+fn decide_with(h: u32, b: &[u8], pq: Option<u64>) -> u32 {
     let mut p = 0usize;
     let mut take = |n: usize| -> Option<&[u8]> { if p + n > b.len() { None } else { let s = &b[p..p + n]; p += n; Some(s) } };
     let parsed = (|| {
@@ -123,14 +147,15 @@ pub unsafe extern "C" fn wallet_decide(h: u32, ptr: *const u8, len: u32) -> u32 
     })();
     let Some((id, kind, latest, ls, fin, next)) = parsed else { return 1 };
     let r = with_wallet(h, |w| -> Result<(Decision, Option<CommitOut>), WalletError> {
-        let d = w.decide(id, &kind, (&latest, ls), fin.as_ref().map(|(fb, fs)| (fb.as_slice(), *fs)))?;
+        let d = w.decide_pq(id, &kind, (&latest, ls), fin.as_ref().map(|(fb, fs)| (fb.as_slice(), *fs)), pq)?;
         let nc = match (&d, &next) {
             (Decision::Act { reveal: Some(rv), .. }, Some((nid, nk))) => w.next_commit(rv, *nid, nk)?,
             _ => None,
         };
         Ok((d, nc))
     });
-    let (d, nc) = match r { None => return 2, Some(Err(_)) => return 3, Some(Ok(x)) => x };
+    // 4: quantum-strict and no checkpoint is being made, so the wallet waits without committing
+    let (d, nc) = match r { None => return 2, Some(Err(WalletError::NoCheckpoint)) => return 4, Some(Err(_)) => return 3, Some(Ok(x)) => x };
     let mut o = vec![];
     match d {
         Decision::Done => o.push(0),

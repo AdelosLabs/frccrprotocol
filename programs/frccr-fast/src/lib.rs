@@ -200,7 +200,8 @@ impl<'a> Vault<'a> {
     fn dcom(&self) -> u64 { u32_at(self.d, O_PARAMS + 34) as u64 }
     /// The tree height n (2^n attempts per cell). The stored byte also carries the shape bit, so nothing may shift
     /// by the byte itself: on a banded account that would be a shift by 144.
-    fn height(&self) -> u8 { self.d[O_PARAMS + 32] & !fr::SHAPE_BANDED }
+    fn height(&self) -> u8 { self.d[O_PARAMS + 32] & !(fr::SHAPE_BANDED | fr::SHAPE_STRICT) }
+    fn strict(&self) -> bool { self.d[O_PARAMS + 32] & fr::SHAPE_STRICT != 0 }
     fn banded(&self) -> bool { self.d[O_PARAMS + 32] & fr::SHAPE_BANDED != 0 }
     fn attempts(&self) -> u64 { 1u64 << self.height() }
     /// The exact path length a reveal of attempt `j` must carry for this account's tree shape.
@@ -613,15 +614,25 @@ fn reveal(accounts: &[AccountView], r: &mut Rd) -> ProgramResult {
         require!(v.phase(s) == Phase::Reveal, E::NotRevealPhase);
         require!(v.open_track() == track, E::WrongTrack);
         // finality guard: the close of this attempt must be provably final, or long past
+        // (docs/QUANTUM-STRICT.md): vote accounts, Afterglow's checkpoint and the epoch-stakes table may witness
         let close = v.open_at() + v.dcom();
-        let fallback = FALLBACK_SLOTS.min(v.drev() / 2);
+        let strict = v.strict();
+        let fallback = if strict { v.drev() / 2 } else { FALLBACK_SLOTS.min(v.drev() / 2) };
         if s < close.saturating_add(fallback) {
-            let mut f = 0u64;
-            for a in votes {
-                require!(a.owned_by(&VOTE_PROGRAM), E::NotAVoteAccount);
-                if let Some(x) = vote_root(&a.try_borrow()?) { f = f.max(x); }
+            let mut datas = Vec::with_capacity(votes.len());
+            for a in votes { datas.push(a.try_borrow()?); }
+            let keys: Vec<[u8; 32]> = votes.iter().map(|a| a.address().to_bytes()).collect();
+            let mut ws = Vec::with_capacity(votes.len());
+            for ((a, d), k) in votes.iter().zip(&datas).zip(&keys) {
+                // SAFETY: the owner is read between instructions, with no outside call in flight
+                let owner = unsafe { a.owner() }.to_bytes();
+                ws.push(if owner == VOTE_PROGRAM.to_bytes() { fr::finality::Witness::Vote { key: k, root: vote_root(d) } }
+                    else if *k == fr::afterglow::LATEST && owner == fr::afterglow::PROGRAM {
+                        fr::finality::Witness::Checkpoint(fr::afterglow::latest_slot_here(k, &owner, d)) }
+                    else if *k == fr::finality::STAKES_CURRENT && owner == fr::finality::STAKES_PROGRAM { fr::finality::Witness::Stakes(d) }
+                    else { return Err(E::NotAVoteAccount.into()) });
             }
-            require!(f >= close, E::FinalityNotProven);
+            require!(fr::finality::proven(close, Clock::get()?.epoch, strict, &ws), E::FinalityNotProven);
         }
         trace!("finality guard");
         require!(v.path_len(j) == Some(path.len()), E::BadPath);

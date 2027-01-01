@@ -14,6 +14,8 @@
 //!   and tags are prefix-free across roles.
 //! * Nothing here holds state. Wallets derive everything from the key and the ledger.
 
+pub mod afterglow;
+pub mod finality;
 pub mod guard;
 pub mod machine;
 
@@ -33,7 +35,12 @@ pub const TAG_PARAMS: &[u8] = b"frccr.v2.params\0";
 /// Top bit of `Params::a_log2`: the account's cells use the banded tree. Bound into the parameter hash.
 pub const SHAPE_BANDED: u8 = 0x80;
 /// Bits between the shape bit and the height, which must be zero.
-pub const SHAPE_RESERVED: u8 = 0x60;
+pub const SHAPE_RESERVED: u8 = 0x20;
+/// Quantum-strict account (docs/QUANTUM-STRICT.md): a reveal before the time fallback needs Afterglow's post-quantum
+/// checkpoint past the close; vote witnesses do not count, and the fallback is half the reveal phase. Needs a reveal
+/// phase of at least `STRICT_MIN_DREV` slots.
+pub const SHAPE_STRICT: u8 = 0x40;
+pub const STRICT_MIN_DREV: u32 = 192;
 /// The largest tree height `Params::validate` accepts.
 pub const MAX_HEIGHT: u8 = 20;
 
@@ -87,7 +94,8 @@ impl Params {
     /// The `params` field of the context (paper Section 4.1).
     pub fn hash(&self) -> Digest { h(TAG_PARAMS, &[&self.encode()]) }
     /// `n`: the cell holds `2^n` attempts. Never shift by `a_log2` itself, which carries the shape bit.
-    pub fn height(&self) -> u8 { self.a_log2 & !SHAPE_BANDED }
+    pub fn height(&self) -> u8 { self.a_log2 & !(SHAPE_BANDED | SHAPE_STRICT) }
+    pub fn strict(&self) -> bool { self.a_log2 & SHAPE_STRICT != 0 }
     /// Whether cells use the banded tree (docs/SKEWED-TREE.md) instead of the flat one.
     pub fn banded(&self) -> bool { self.a_log2 & SHAPE_BANDED != 0 }
     pub fn attempts(&self) -> u64 { 1u64 << self.height() }
@@ -101,7 +109,7 @@ impl Params {
         self.d0.saturating_mul(1u64 << k)
     }
     pub fn validate(&self) -> bool {
-        (1..=MAX_HEIGHT).contains(&self.height()) && self.a_log2 & SHAPE_RESERVED == 0 && (1..=8).contains(&self.m) && (1..=10_000).contains(&self.dcom)
+        (1..=MAX_HEIGHT).contains(&self.height()) && self.a_log2 & SHAPE_RESERVED == 0 && (!self.strict() || self.drev >= STRICT_MIN_DREV) && (1..=8).contains(&self.m) && (1..=10_000).contains(&self.dcom)
             && (1..=100_000).contains(&self.drev) && self.g >= 1 && self.cap <= 20
     }
 }
@@ -1112,7 +1120,12 @@ mod banded_tests {
         assert_eq!(p.path_len(0), Some(1));
         assert_eq!(p.path_len(65_536), None);
         assert_ne!(p.hash(), flat_hash, "the shape is bound into the parameter hash");
-        for bad in [SHAPE_BANDED, SHAPE_BANDED | 21, 0x20 | 16, 0x40 | 16, SHAPE_BANDED | 0x20 | 16, 0] {
+        // the strict bit: valid only with a reveal phase of at least STRICT_MIN_DREV, never part of the height
+        let mut q = p; q.a_log2 = SHAPE_STRICT | SHAPE_BANDED | 16; q.drev = STRICT_MIN_DREV;
+        assert!(q.validate() && q.strict() && q.banded() && q.height() == 16 && q.attempts() == 1 << 16);
+        q.drev = STRICT_MIN_DREV - 1;
+        assert!(!q.validate(), "strict with a short reveal phase");
+        for bad in [SHAPE_BANDED, SHAPE_BANDED | 21, 0x20 | 16, SHAPE_STRICT | 16, SHAPE_BANDED | 0x20 | 16, 0] {
             p.a_log2 = bad;
             assert!(!p.validate(), "a_log2 {bad:#x} must be refused");
         }

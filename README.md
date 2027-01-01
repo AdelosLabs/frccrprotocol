@@ -108,6 +108,14 @@ Frozen, not stolen.
 - **Hash functions** for the account's authority (Keccak-256, as Solana exposes it to programs).
 - **Solana's finality.** A reveal is only safe once its commitment is final. Today Solana's consensus signatures are
   not post-quantum; when they are, nothing in FR-CCR changes.
+  An account can already ask for more. A quantum-strict account ([docs/QUANTUM-STRICT.md](docs/QUANTUM-STRICT.md))
+  takes only Blueshift's Afterglow checkpoint, signed with Falcon-512, as proof that a commitment is final. The
+  reference wallet reveals only once such a checkpoint covers the close, and starts no payment while none is being
+  made. No Afterglow checkpoint has finalized on any cluster yet, so strict payments wait until one does. Nothing is
+  lost meanwhile: the program still accepts a reveal after half the reveal phase, so the funds can always be moved by
+  a wallet that sends one; the reference wallet does not, because that reveal rests on classical finality alone.
+  For other accounts the wallet passes vote accounts, and when it also passes the epoch-stakes table they count by
+  stake and must hold at least a third of the epoch's stake. Devnet has run this release since 1 January 2027.
 - **A fee payer**, which today is an ordinary ed25519 key that holds only fees. It can never move the account's funds.
   On edgenet the fee payer is already post-quantum: see below.
 
@@ -206,4 +214,4 @@ Apache License 2.0: see [LICENSE](LICENSE). Copyright 2026 Adelos Labs.
 
 ## Contact
 
-Adelos Labs, 10xgroup@tutanota.de. Security reports: [SECURITY.md](SECURITY.md).
+Adelos Labs, info@adeloslabs.com. Security reports: [SECURITY.md](SECURITY.md).

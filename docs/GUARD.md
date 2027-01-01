@@ -213,6 +213,8 @@ a top-level `Bound` on an unlocked account under a policy; anything else is held
 Both deployments run it since 24 December 2026, as the verifiable build of commit afbef9f of the public repository
 (executable hash e7a819cf66a9dfd3d62b783f49944ce680fd4111d025823585aaf8c40636c279). That build also carries the program
 check, the loader-owned account rule and the allow list of section 9 (commits d972396, 84ed922, 8853615 and afbef9f).
+Devnet has since moved to the quantum-strict build `12af4797...` (1 January 2027, docs/QUANTUM-STRICT.md), which keeps
+all of it. Edgenet still runs `e7a819cf...` (read back on 1 January 2027), so on edgenet pass `pqWitnesses: false`.
 Devnet was upgraded through the upgrader record: approval in transaction
 2UUNysd8iEdytafcdfzwuukoc8R4RnvJAsmSG1Pr3Ta2Qexaq72Mi3X9FmB9Y7Kyg9WbePtvunErPbH948uhxgfM, execution in transaction
 AqVbkTmWBJ8Sjp5LD789bVBEcigytD4fSzxZ8y93vB37923S15JQANrNDrchkn5jB9Tt2GKQv2CoVNB8kPk7Y5f. Edgenet had been reset after
