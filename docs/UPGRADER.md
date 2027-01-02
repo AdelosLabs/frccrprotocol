@@ -95,7 +95,10 @@ SHA-256(encoding, compression, format and data source bytes, then the buffer's d
 account with `ApproveMeta` (5), inside a reveal like any approval. Anyone then sends `ExecuteMeta` (6), which hashes the
 buffer again (the buffer's own authority could change it after the approval, and program-metadata does not make it
 sign), spends the approval and calls SetData with the record signing. An IDL approval cannot be spent as an upgrade or
-the other way round. The live IDL account has no authority of its own (checked on devnet: the field is empty), so once
+the other way round. The two kinds share the record's one approval slot, so approving an IDL replaces a pending
+upgrade approval and the other way round; nothing is lost, the replaced one is simply approved again. The record can
+still hand the program to another key (`give`, instruction 4), but only when the account signs that inside its own
+reveal, and republishing the IDL no longer needs it. The live IDL account has no authority of its own (checked on devnet: the field is empty), so once
 this is deployed no ordinary key can change FR-CCR's IDL at all. `client/test/upgrader-meta.mjs` runs it on a local
 validator against program-metadata as deployed on devnet: 22 checks, including an ordinary key refused by
 program-metadata, bytes changed after approval, a different format, the wrong IDL account, and both kinds of approval
