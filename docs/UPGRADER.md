@@ -88,8 +88,42 @@ authority back to `frccr-self` `25tUEX2JXG4PUAeuegF8WEbf6BLDnHPrnhyBboysYD5JRQc2
 (11:53:34) and `take` `4ighUwmfcRyDfXNNtRZVJXcGP17yiHm6hprVk1a1d7ob9qgytgZvm2Vj4eUYS2UaK2nhMoFaYpadSKAkSY2Vv9Ny`
 (11:53:43).
 
-`bash scripts/upgrader-devnet.sh`, once. It builds both programs verifiably (the upgrader's hash is `7ecfe236...`
-since 21 December 2026, the same on every build), deploys the upgrader from `target/verifiable/frccr_upgrader.so`, has `frccr-self` protect it,
+**The IDL without the window (on devnet since 2 January 2027).** program-metadata lets a program's upgrade
+authority rewrite its canonical metadata, and the record is that authority, so the upgrader now writes the IDL itself
+and the four steps above go away. Anyone stages the new IDL in a program-metadata buffer. The owner approves
+SHA-256(encoding, compression, format and data source bytes, then the buffer's data) for the program's canonical IDL
+account with `ApproveMeta` (5), inside a reveal like any approval. Anyone then sends `ExecuteMeta` (6), which hashes the
+buffer again (the buffer's own authority could change it after the approval, and program-metadata does not make it
+sign), spends the approval and calls SetData with the record signing. An IDL approval cannot be spent as an upgrade or
+the other way round. The live IDL account has no authority of its own (checked on devnet: the field is empty), so once
+this is deployed no ordinary key can change FR-CCR's IDL at all. `client/test/upgrader-meta.mjs` runs it on a local
+validator against program-metadata as deployed on devnet: 22 checks, including an ordinary key refused by
+program-metadata, bytes changed after approval, a different format, the wrong IDL account, and both kinds of approval
+kept apart; `scripts/upgrader-idl-test.sh` runs the whole `cli.mjs idl` path through a reveal. For a program's first
+IDL, publish it at deploy time, while the deploying key holds the authority anyway, then `take`.
+
+Who upgrades the upgrader matters here, or the window only moves. Its upgrade authority is `frccr-self`
+(`3kkgTFhgqZL9thybYvyVkLb5Wsm1UxPf9ZGZ1oNnfH5H`, an account owned by the FR-CCR program, not a keypair), and it is
+upgraded with one commit and reveal in which the account signs the loader's upgrade itself, so no ordinary key holds
+the upgrader either. The buffer is written by an ordinary key before it is handed over, so `cli.mjs upgrade` reads it
+back from chain once it is held and refuses to approve unless it holds the reviewed executable.
+
+On devnet, 2 January 2027 (UTC). The verifiable build of the upgrader is `64bd01ed...` (the same on two clean builds;
+the previous commit rebuilds to the live `7ecfe236...`, so the change on chain is exactly this one). `frccr-self`
+made room (`313Fb4dbnAdv9d1XweFi5foSgTZg2Pxvnuo12KBWYFFvwMmPjzWk9oRLtJzXQxNDHCP2XExYjWN68obxx79Qa82y`, 03:09:01, an
+extend, which changes no code) and upgraded it in one reveal
+(`R8AwXEAkf6RRYXpWiFC41RrWSQnNEbVgX5SmtAJBN1k5oLxit3pJjf5kPnPZhZZZadTXgSunjjYWvSySuUXQ3JB`, 03:09:46); its authority
+stayed `frccr-self`. Then FR-CCR's IDL was republished from `idl/frccr.json`: the approval inside a reveal
+`55nTcbH5n93dgBREaQBV6TnmkJrBx2KDAEDCmRTLCzQLoip4GvmTbCitkFf3vURTZEfLkkiDEeosPf2KVbSqtQjs` (03:10:48) and the write,
+signed by the record, `3FKAEWvXPs5f9hBp8XKZEr3coGJTgW5u1zUZv7oVhbricX86hLizFLLM45od2QUcosFF2QPV8VUCaM79R1fkXiEx`
+(03:10:51). FR-CCR's upgrade authority was the record `BgAQeW...` before and after, no transaction touched it in
+between (the program data account's previous transaction is still the `take` of 1 January above), the program hash
+stayed `12af4797...` and its last deployed slot stayed 539435316. The IDL read back from chain inflates to
+`idl/frccr.json` byte for byte, the metadata account still has no authority of its own, and the approval is spent.
+
+`bash scripts/upgrader-devnet.sh`, once. It builds both programs verifiably (the upgrader's hash is `64bd01ed...`
+since 2 January 2027, the same on every build), deploys the upgrader from `target/verifiable/frccr_upgrader.so`, has `frccr-self` protect it,
 and puts FR-CCR under it with `take`. Each step checks what is already done, so it can be rerun. After that, FR-CCR's
 own upgrades are `bash scripts/verified-build.sh --deploy`, and no ordinary key holds its authority at any point
-during an upgrade; republishing the IDL still needs it briefly (above).
+during an upgrade, and since 2 January 2027 none holds it to republish the IDL either: `node client/cli.mjs idl
+<program-id> idl/frccr.json --upgrader ID --name frccr-self` (above).

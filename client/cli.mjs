@@ -10,6 +10,8 @@
 //   node cli.mjs take <program-id> --upgrader ID --name team --yes   put the program under the upgrader (programs/upgrader)
 //   node cli.mjs upgrade <program-id> <file.so> --upgrader ID --name team   approve in a reveal, then execute (works for FR-CCR itself)
 //   node cli.mjs give <program-id> --upgrader ID --to KEY --name team --yes   take the program back out of the upgrader
+//   node cli.mjs idl <program-id> <idl.json> --upgrader ID --name team   republish the program's IDL: approve in a reveal, then
+//                                                 the upgrader's record signs the write (no ordinary key holds the program)
 //   node cli.mjs enroll  --wallet id.json --phrase-words 24 --yes   before Q-day: register an FR-CCR account keyed by that
 //                                                 wallet's seed and enroll the wallet's address to it (one transaction, write-once)
 //   node cli.mjs rotate  --name team --yes        replace the account's keys with fresh random ones (same account, new epoch);
@@ -22,8 +24,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import zlib from 'node:zlib';
 import { randomBytes } from 'node:crypto';
-import { createSolanaRpc, createKeyPairSignerFromBytes, address, getProgramDerivedAddress, getAddressEncoder, AccountRole } from '@solana/kit';
+import { createSolanaRpc, createKeyPairSignerFromBytes, generateKeyPairSigner, address, getProgramDerivedAddress, getAddressEncoder, AccountRole } from '@solana/kit';
 import { sha256 } from '@noble/hashes/sha2';
 import * as F from './frccr.mjs';
 import { send } from './wallet.mjs';
@@ -120,6 +123,24 @@ const recordOf = async (upg, programId, owner) => (await getProgramDerivedAddres
 // SHA-256 of the executable with trailing zeros removed: what solana-verify prints and what Execute checks
 const exeHash = (file) => { const d = fs.readFileSync(file); let e = d.length; while (e > 0 && d[e - 1] === 0) e--; return sha256(d.subarray(0, e)); };
 const authorityOf = (acct) => (cli('program', 'show', acct).match(/Authority: (\w+)/) || [])[1];
+// the same hash, of a loader buffer as it sits on chain (37-byte header: tag, Option, authority)
+async function bufferExeHash(buffer) {
+  const { value } = await rpc.getAccountInfo(address(buffer), { encoding: 'base64', commitment: 'confirmed' }).send();
+  if (!value || value.owner !== LOADER) die(`buffer ${buffer} is not a loader buffer`);
+  const d = Buffer.from(value.data[0], 'base64').subarray(37); let e = d.length; while (e > 0 && d[e - 1] === 0) e--;
+  return sha256(d.subarray(0, e));
+}
+// The bytes about to be approved must be the bytes that were reviewed: an ordinary key wrote the buffer, so read it back
+// from chain once it is held (by the record or the account, after which no one else can change it) and compare.
+async function checkBuffer(buffer, so) {
+  const want = Buffer.from(exeHash(so)).toString('hex'), got = Buffer.from(await bufferExeHash(buffer)).toString('hex');
+  if (got !== want) die(`buffer ${buffer} holds executable ${got}, not ${so} (${want}); nothing approved`);
+  console.error(`buffer ${buffer} holds executable ${got} (matches ${so}; compare it with the verified build before going on)`);
+}
+// program-metadata (the IDL explorers read): canonical accounts at [program, seed], a 96-byte header, then the data
+const PM = address('ProgM6JCCvbYkfKqJYHePx4xxSUSqJp7rh8Lyv7nk7S');
+const seed16 = (s) => { const b = new Uint8Array(16); b.set(Buffer.from(s)); return b; };
+const IDL_FMT = [1, 2, 1, 0]; // utf8, zlib, json, direct: what program-metadata's CLI wrote on 21 December 2026
 function executeIx(upg, record, programId, programData, buffer, spill) {
   const acc = (a, role) => ({ address: a, role });
   return { programAddress: upg, data: Uint8Array.of(2), accounts: [acc(record, AccountRole.WRITABLE), acc(programData, AccountRole.WRITABLE),
@@ -226,6 +247,72 @@ if (cmd === 'init') {
   const x = await send(rpc, payer, [executeIx(upg, record, programId, await programDataOf(programId), address(buf), payer.address)], { version: 1, cu: 600_000 });
   if (!x.ok) die('execution failed: ' + mask(x.err));
   console.log(`upgraded ${prog} through upgrader record ${record}`);
+} else if (cmd === 'idl') {
+  // republish a program's IDL through the upgrader: anyone stages it in a program-metadata buffer, the account approves
+  // SHA-256(format || data) in a reveal, then anyone executes and the record signs SetData as the program's upgrade
+  // authority. The program's authority never leaves the record. Resume with --buffer ADDR (and the same --request-id).
+  const [prog, file] = args;
+  if (!prog || !file || !opt('upgrader')) die('usage: idl <program-id> <idl.json> --upgrader UPGRADER_ID --name NAME [--buffer ADDR]');
+  const upg = address(opt('upgrader')); const programId = address(prog);
+  const { vault, w } = await account();
+  const record = await recordOf(upg, programId, vault);
+  if (authorityOf(prog) !== record) die(`${prog} is not held by upgrader record ${record}; run take first`);
+  const enc = getAddressEncoder();
+  const [metadata] = await getProgramDerivedAddress({ programAddress: PM, seeds: [enc.encode(programId), seed16('idl')] });
+  const info = async (a) => (await rpc.getAccountInfo(a, { encoding: 'base64', commitment: 'confirmed' }).send()).value;
+  const m = await info(metadata);
+  if (!m) die(`no IDL account ${metadata} yet: publish a program's first IDL at deploy time, while the deploying key holds it, then take`);
+  const text = fs.readFileSync(file); JSON.parse(text.toString('utf8'));
+  const payload = zlib.deflateSync(text, { level: 9 });
+  const acc = (a, role, signer) => (signer ? { address: a, role, signer } : { address: a, role });
+  const tx = (ixs) => send(rpc, payer, ixs, { version: 1, cu: 600_000 });
+  const lamportsFor = async (n) => BigInt(await rpc.getMinimumBalanceForRentExemption(BigInt(n)).send());
+  const transfer = (to, n) => { const d = new Uint8Array(12); new DataView(d.buffer).setUint32(0, 2, true); new DataView(d.buffer).setBigUint64(4, n, true);
+    return { programAddress: SYSTEM, data: d, accounts: [acc(payer.address, AccountRole.WRITABLE_SIGNER, payer), acc(to, AccountRole.WRITABLE)] }; };
+  let buffer = opt('buffer') ? address(opt('buffer')) : null, holder = null;
+  if (!buffer) {
+    // a fresh keypair buffer (its own authority), funded for its full size, written in chunks
+    holder = await generateKeyPairSigner(); buffer = holder.address;
+    const alloc = { programAddress: PM, data: Uint8Array.of(7), accounts: [acc(buffer, AccountRole.WRITABLE_SIGNER, holder), acc(buffer, AccountRole.READONLY_SIGNER, holder),
+      acc(PM, AccountRole.READONLY), acc(PM, AccountRole.READONLY), acc(SYSTEM, AccountRole.READONLY)] };
+    const r = await tx([transfer(buffer, await lamportsFor(96 + payload.length)), alloc]);
+    if (!r.ok) die('buffer allocation failed: ' + mask(r.err));
+    for (let o = 0; o < payload.length; o += 900) {
+      const c = payload.subarray(o, o + 900), d = new Uint8Array(5 + c.length); new DataView(d.buffer).setUint32(1, o, true); d.set(c, 5);
+      const x = await tx([{ programAddress: PM, data: d, accounts: [acc(buffer, AccountRole.WRITABLE), acc(holder.address, AccountRole.READONLY_SIGNER, holder), acc(PM, AccountRole.READONLY)] }]);
+      if (!x.ok) die(`buffer write at ${o} failed (${mask(x.err)}); start again without --buffer`);
+    }
+    console.error(`staged ${payload.length} bytes (${text.length} before zlib) in buffer ${buffer}; resume with --buffer ${buffer}`);
+  }
+  const b = await info(buffer);
+  const staged = b && b.owner === PM ? Buffer.from(b.data[0], 'base64').subarray(96) : null;
+  // resuming with --buffer: the staged bytes must inflate to this file (zlib output can differ between versions)
+  if (!staged || (holder ? Buffer.compare(staged, payload) !== 0 : Buffer.compare(zlib.inflateSync(staged), text) !== 0)) die(`buffer ${buffer} does not hold ${file}`);
+  const hash = sha256(Buffer.concat([Buffer.from(IDL_FMT), staged]));
+  console.error(`IDL hash ${Buffer.from(hash).toString('hex')} for ${metadata}`);
+  // program-metadata grows the IDL account in place, so it must already hold rent for the new size (anyone may send it)
+  const need = (await lamportsFor(96 + staged.length)) - BigInt(m.lamports);
+  if (need > 0n) { const r = await tx([transfer(metadata, need)]); if (!r.ok) die('funding the IDL account failed: ' + mask(r.err)); }
+  const rec = Buffer.from((await info(record)).data[0], 'base64');
+  const pending = rec[73] === 2 && Buffer.compare(rec.subarray(74, 106), Buffer.from(F.addrBytes(buffer))) === 0 && Buffer.compare(rec.subarray(106, 138), Buffer.from(hash)) === 0;
+  const t0 = Date.now();
+  if (!pending) {
+    const r = await w.run({ requestId: requestIdArg(), kind: invoke(upg, [meta(vault, true, false), meta(record, false, true), meta(metadata, false, false), meta(buffer, false, false)], Uint8Array.of(5, ...hash)) }, { pollMs: 400 });
+    if (!r.done) die(`approval did not complete (rerun with the same --request-id and --buffer ${buffer}): ` + mask([r.log.join('>'), w.lastCommitErr && 'commit: ' + w.lastCommitErr, w.lastRevealErr && 'reveal: ' + w.lastRevealErr, w.lastError].filter(Boolean).join(' / ')));
+    console.error(`approved in ${((Date.now() - t0) / 1000).toFixed(1)} s; executing`);
+  } else console.error('this buffer and hash are already approved; executing');
+  const x = await tx([{ programAddress: upg, data: Uint8Array.of(6, ...IDL_FMT), accounts: [acc(record, AccountRole.WRITABLE), acc(metadata, AccountRole.WRITABLE),
+    acc(buffer, AccountRole.WRITABLE), acc(programId, AccountRole.READONLY), acc(await programDataOf(programId), AccountRole.READONLY), acc(PM, AccountRole.READONLY)] }]);
+  if (!x.ok) die(`execution failed (${mask(x.err)}); the approval stands, so rerun with --buffer ${buffer}`);
+  const after = Buffer.from((await info(metadata)).data[0], 'base64');
+  const n = after.readUInt32LE(87);
+  if (Buffer.compare(zlib.inflateSync(after.subarray(96, 96 + n)), text) !== 0) die('the IDL read back from chain does not match the file');
+  console.log(`IDL of ${prog} written by upgrader record ${record} in ${((Date.now() - t0) / 1000).toFixed(1)} s; read back matches ${file}; execution ${x.sig || ''}`);
+  if (holder) {
+    // the buffer's rent back to the payer (program-metadata Close: account, authority, program, program data, destination)
+    await tx([{ programAddress: PM, data: Uint8Array.of(6), accounts: [acc(buffer, AccountRole.WRITABLE), acc(holder.address, AccountRole.READONLY_SIGNER, holder),
+      acc(PM, AccountRole.READONLY), acc(PM, AccountRole.READONLY), acc(payer.address, AccountRole.WRITABLE)] }]);
+  }
 } else if (cmd === 'give') {
   // the upgrader hands the program's authority (and a buffer's, with --buffer) to another key, approved by a reveal
   const [prog] = args; const to = opt('to');
@@ -275,6 +362,7 @@ if (cmd === 'init') {
     const held = authorityOf(buffer);
     if (held === payer.address) cli('program', 'set-buffer-authority', buffer, '--new-buffer-authority', record);
     else if (held !== record) die(`buffer ${buffer} is held by ${held}, not by the payer or the record`);
+    await checkBuffer(buffer, so);
     const hash = exeHash(so);
     console.error(`buffer ${buffer} (held by record ${record}), executable hash ${Buffer.from(hash).toString('hex')}`);
     const data = new Uint8Array(65); data[0] = 1; data.set(hash, 1); data.set(F.addrBytes(payer.address), 33);
@@ -291,6 +379,8 @@ if (cmd === 'init') {
   const given = opt('buffer');
   const buffer = given ? address(given) : address(cli('program', 'write-buffer', so).match(/Buffer: (\w+)/)[1]);
   if (!given) cli('program', 'set-buffer-authority', buffer, '--new-buffer-authority', vault);
+  if (authorityOf(buffer) !== vault) die(`buffer ${buffer} is not held by the account ${vault}`);
+  await checkBuffer(buffer, so);
   console.error(`buffer ${buffer} (now held by the account; to resume, pass --buffer ${buffer} with the request id below)`);
   const [programData] = await getProgramDerivedAddress({ programAddress: LOADER, seeds: [getAddressEncoder().encode(programId)] });
   const metas = [[programData, false, true], [programId, false, true], [buffer, false, true], [payer.address, false, true],

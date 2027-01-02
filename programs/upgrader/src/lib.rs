@@ -23,7 +23,18 @@
 //!   4 Handover owner (s), record (w), target (w), new authority, loader.  data: none. Moves the authority of the
 //!              program's data account, or of a buffer the record holds, to another key (for instance back to the
 //!              owner); also clears any approval.
+//!   5 ApproveMeta  owner (s), record (w), metadata, buffer.  data: hash [32]
+//!   6 ExecuteMeta  record (w), metadata (w), buffer (w), program, program data, metadata program.
+//!                  data: encoding, compression, format, data source (one byte each)
 //! Record: "FRCCRUPG" || program [32] || owner [32] || bump || approved u8 || buffer [32] || hash [32] || spill [32].
+//!
+//! Metadata (the IDL explorers read). The program-metadata program lets the upgrade authority of a program rewrite its
+//! canonical metadata, and the record is that authority, so the record can sign the write itself and no ordinary key
+//! ever has to hold the program to publish an IDL. Anyone stages the bytes in a program-metadata buffer; the owner
+//! approves SHA-256(encoding || compression || format || data source || the buffer's data) for one canonical metadata
+//! account of the record's program (approved = 2; the metadata account's address sits where an upgrade keeps its
+//! spill). `ExecuteMeta` hashes the buffer again, so bytes changed after the approval are refused, and an approval of
+//! one kind can never be spent as the other.
 
 use solana_account_info::AccountInfo;
 use solana_instruction::{AccountMeta, Instruction};
@@ -47,10 +58,15 @@ const HASH: core::ops::Range<usize> = 106..138;
 const SPILL: core::ops::Range<usize> = 138..170;
 /// A loader buffer: u32 tag 1 (Buffer), Option tag, authority [32], then the executable.
 const BUFFER_HEADER: usize = 37;
+pub const METADATA_PROGRAM: Pubkey = Pubkey::from_str_const("ProgM6JCCvbYkfKqJYHePx4xxSUSqJp7rh8Lyv7nk7S");
+/// program-metadata accounts (Metadata and Buffer) start with a 96-byte header; a buffer's data follows it.
+const META_HEADER: usize = 96;
+const APPROVED_UPGRADE: u8 = 1;
+const APPROVED_META: u8 = 2;
 
 #[derive(Debug, PartialEq, Eq)]
 #[repr(u32)]
-pub enum Err { BadData = 1, NotSigner, BadRecord, NotOwner, BufferNotHeld, NotApproved, WrongBuffer, WrongSpill, WrongProgram, HashMismatch, BadSysvar, AlreadyExists }
+pub enum Err { BadData = 1, NotSigner, BadRecord, NotOwner, BufferNotHeld, NotApproved, WrongBuffer, WrongSpill, WrongProgram, HashMismatch, BadSysvar, AlreadyExists, BadMetadata, WrongMetadata }
 impl From<Err> for ProgramError { fn from(e: Err) -> Self { ProgramError::Custom(e as u32) } }
 
 fn process(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> ProgramResult {
@@ -60,6 +76,8 @@ fn process(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> Progra
         Some(2) if data.len() == 1 => execute(program_id, accounts),
         Some(3) if data.len() == 1 => cancel(program_id, accounts),
         Some(4) if data.len() == 1 => handover(program_id, accounts),
+        Some(5) => approve_meta(program_id, accounts, &data[1..]),
+        Some(6) => execute_meta(program_id, accounts, &data[1..]),
         _ => Err(Err::BadData.into()),
     }
 }
@@ -117,7 +135,7 @@ fn approve(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> Progra
         }
     }
     let mut d = record.try_borrow_mut_data()?;
-    d[APPROVED] = 1;
+    d[APPROVED] = APPROVED_UPGRADE;
     d[BUFFER].copy_from_slice(buffer.key.as_ref());
     d[HASH].copy_from_slice(&data[..32]);
     d[SPILL].copy_from_slice(&data[32..64]);
@@ -128,7 +146,7 @@ fn approve(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> Progra
 fn execute(program_id: &Pubkey, accounts: &[AccountInfo]) -> ProgramResult {
     let [record, program_data, program, buffer, spill, rent, clock, loader, ..] = accounts else { return Err(ProgramError::NotEnoughAccountKeys) };
     let r = read(program_id, record)?;
-    if r[APPROVED] != 1 { return Err(Err::NotApproved.into()); }
+    if r[APPROVED] != APPROVED_UPGRADE { return Err(Err::NotApproved.into()); }
     if buffer.key.as_ref() != &r[BUFFER] { return Err(Err::WrongBuffer.into()); }
     if spill.key.as_ref() != &r[SPILL] { return Err(Err::WrongSpill.into()); }
     if program.key.as_ref() != &r[PROGRAM] { return Err(Err::WrongProgram.into()); }
@@ -151,6 +169,64 @@ fn execute(program_id: &Pubkey, accounts: &[AccountInfo]) -> ProgramResult {
     solana_cpi::invoke_signed(&up, &[program_data.clone(), program.clone(), buffer.clone(), spill.clone(), rent.clone(), clock.clone(), record.clone(), loader.clone()],
         &[&[b"upgrader", &r[PROGRAM], &r[OWNER], &[r[BUMP]]]])?;
     solana_msg::msg!("upgraded {}", program.key);
+    Ok(())
+}
+
+/// SHA-256 of the four format bytes and a program-metadata buffer's data: what the owner approves.
+pub fn meta_hash(format: &[u8; 4], buffer_data: &[u8]) -> [u8; 32] {
+    solana_sha256_hasher::hashv(&[format, buffer_data]).to_bytes()
+}
+
+fn approve_meta(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> ProgramResult {
+    if data.len() != 32 { return Err(Err::BadData.into()); }
+    let [owner, record, metadata, buffer, ..] = accounts else { return Err(ProgramError::NotEnoughAccountKeys) };
+    let r = read(program_id, record)?;
+    owner_signed(&r, owner)?;
+    {
+        // a canonical metadata account of the record's program: the only kind the record may write as upgrade authority
+        let m = metadata.try_borrow_data()?;
+        if *metadata.owner != METADATA_PROGRAM || m.len() < META_HEADER || m[0] != 2 || m[1..33] != r[PROGRAM] || m[66] != 1 {
+            return Err(Err::BadMetadata.into());
+        }
+        let b = buffer.try_borrow_data()?;
+        if *buffer.owner != METADATA_PROGRAM || b.len() < META_HEADER || b[0] != 1 { return Err(Err::WrongBuffer.into()); }
+    }
+    let mut d = record.try_borrow_mut_data()?;
+    d[APPROVED] = APPROVED_META;
+    d[BUFFER].copy_from_slice(buffer.key.as_ref());
+    d[HASH].copy_from_slice(data);
+    d[SPILL].copy_from_slice(metadata.key.as_ref());
+    solana_msg::msg!("approved metadata buffer {} for {}", buffer.key, metadata.key);
+    Ok(())
+}
+
+fn execute_meta(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> ProgramResult {
+    let format: &[u8; 4] = data.try_into().map_err(|_| Err::BadData)?;
+    let [record, metadata, buffer, program, program_data, meta_program, ..] = accounts else { return Err(ProgramError::NotEnoughAccountKeys) };
+    let r = read(program_id, record)?;
+    if r[APPROVED] != APPROVED_META { return Err(Err::NotApproved.into()); }
+    if buffer.key.as_ref() != &r[BUFFER] { return Err(Err::WrongBuffer.into()); }
+    if metadata.key.as_ref() != &r[SPILL] { return Err(Err::WrongMetadata.into()); }
+    if program.key.as_ref() != &r[PROGRAM] { return Err(Err::WrongProgram.into()); }
+    if *meta_program.key != METADATA_PROGRAM { return Err(Err::BadSysvar.into()); }
+    {
+        // the buffer's authority need not sign SetData, so whoever holds it could change the bytes after the approval:
+        // hash them again here, in the same transaction as the write
+        let b = buffer.try_borrow_data()?;
+        if *buffer.owner != METADATA_PROGRAM || b.len() < META_HEADER || b[0] != 1 { return Err(Err::WrongBuffer.into()); }
+        if meta_hash(format, &b[META_HEADER..]) != r[HASH] { return Err(Err::HashMismatch.into()); }
+    }
+    record.try_borrow_mut_data()?[APPROVED..].fill(0);
+    // program-metadata SetData (3): encoding, compression, format, then the data source with no inline data, so the
+    // data comes from the buffer. It checks the record signs and is the program's upgrade authority.
+    let mut ix = vec![3u8];
+    ix.extend_from_slice(format);
+    let set = Instruction { program_id: METADATA_PROGRAM, data: ix, accounts: vec![
+        AccountMeta::new(*metadata.key, false), AccountMeta::new_readonly(*record.key, true), AccountMeta::new(*buffer.key, false),
+        AccountMeta::new_readonly(*program.key, false), AccountMeta::new_readonly(*program_data.key, false)] };
+    solana_cpi::invoke_signed(&set, &[metadata.clone(), record.clone(), buffer.clone(), program.clone(), program_data.clone(), meta_program.clone()],
+        &[&[b"upgrader", &r[PROGRAM], &r[OWNER], &[r[BUMP]]]])?;
+    solana_msg::msg!("metadata {} written from {}", metadata.key, buffer.key);
     Ok(())
 }
 
